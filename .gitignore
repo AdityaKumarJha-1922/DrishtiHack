@@ -2,3 +2,5 @@
 data/
 __pycache__
 *.mp4
+models/vosk-en/
+models/vosk-hi/
