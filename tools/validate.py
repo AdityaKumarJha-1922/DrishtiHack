@@ -15,7 +15,12 @@ Protocol
      expected lens drop = 25.5 mm * D / H. (If you tilt your head down toward
      the camera the true eye-in-head angle is smaller than this.)
 
-Outputs in data/: validation_<timestamp>.csv and .png; statistics are printed.
+Repeatability: ``--repeats 5`` runs the whole protocol five times for the same
+person (``--person P01``; codes only, no names). Move away and re-position
+between repeats so each one is a fresh setup.
+
+Outputs in data/: validation_<person>_<timestamp>.csv and .png; statistics are
+printed. tools/make_report.py pools all CSVs into the pilot validation report.
 """
 from __future__ import annotations
 
@@ -153,6 +158,10 @@ def main() -> None:
     ap.add_argument("--drops", default="0,10,20", help="camera drops below eye level in cm ('' to skip)")
     ap.add_argument("--drop-distance", type=float, default=40.0, help="horizontal eye-camera distance for drops, cm")
     ap.add_argument("--seconds", type=float, default=2.0)
+    ap.add_argument("--person", default="P01",
+                    help="participant code written into the CSV (no names; e.g. P01)")
+    ap.add_argument("--repeats", type=int, default=1,
+                    help="run the whole protocol this many times (5 for the repeatability table)")
     args = ap.parse_args()
     mirror = not args.no_mirror
     distances = [float(x) for x in args.distances.split(",") if x.strip()]
@@ -171,42 +180,50 @@ def main() -> None:
                 return
             person, _ = zero
             finished = False
-            for d in distances:
-                res = wait_and_capture(cap, tracker, cam, person, [
-                    (f"DISTANCE {d:.0f} cm: tape-measure camera lens to your eye", GREEN),
-                    "Sit so the tape reads that distance, then look at the camera.",
-                ], args.seconds, mirror)
-                if res is False:
-                    finished = True
+            for rep in range(1, args.repeats + 1):
+                if finished:
                     break
-                if res is None:
-                    continue
-                measured = res.median("distance_mm") / 10.0
-                rows.append({"kind": "distance", "unit": "cm", "true": d, "measured": measured,
-                             "error": measured - d, "error_pct": 100.0 * (measured - d) / d,
-                             "iqr": res.stats["distance_mm"]["iqr"] / 10.0, "n_valid": res.n_valid,
-                             "head_pitch_deg": res.median("head_pitch_deg")})
-                print(f"[distance] true {d:.1f} cm  measured {measured:.1f} cm  error {measured - d:+.2f} cm")
-            for drop in ([] if finished else drops):
-                expected = float(np.degrees(np.arctan2(drop, args.drop_distance)))
-                res = wait_and_capture(cap, tracker, cam, person, [
-                    (f"DROP {drop:.0f} cm: camera lens {drop:.0f} cm BELOW eye level, "
-                     f"{args.drop_distance:.0f} cm away horizontally", GREEN),
-                    "Keep your head level (as in calibration); look at the camera with your eyes.",
-                ], args.seconds, mirror)
-                if res is False:
-                    break
-                if res is None:
-                    continue
-                measured = res.median("vertical_deg")
-                lens = 0.5 * (res.median("R_lens_drop_mm") + res.median("L_lens_drop_mm"))
-                rows.append({"kind": "drop_angle", "unit": "deg", "true": expected, "measured": measured,
-                             "error": measured - expected,
-                             "error_pct": 100.0 * (measured - expected) / expected if expected else float("nan"),
-                             "iqr": res.stats["vertical_deg"]["iqr"], "n_valid": res.n_valid,
-                             "head_pitch_deg": res.median("head_pitch_deg")})
-                print(f"[drop] {drop:.0f} cm: expected {expected:.1f} deg  measured {measured:.1f} deg  "
-                      f"lens drop {lens:.1f} mm (expected {C.LENS_DISTANCE_MM * drop / args.drop_distance:.1f} mm)")
+                tag = f"[{args.person} repeat {rep}/{args.repeats}] "
+                for d in distances:
+                    res = wait_and_capture(cap, tracker, cam, person, [
+                        (f"{tag}DISTANCE {d:.0f} cm: tape-measure camera lens to your eye", GREEN),
+                        "Sit so the tape reads that distance, then look at the camera."
+                        + ("  (Move away and re-position between repeats.)" if args.repeats > 1 else ""),
+                    ], args.seconds, mirror)
+                    if res is False:
+                        finished = True
+                        break
+                    if res is None:
+                        continue
+                    measured = res.median("distance_mm") / 10.0
+                    rows.append({"person": args.person, "repeat": rep,
+                                 "kind": "distance", "unit": "cm", "true": d, "measured": measured,
+                                 "error": measured - d, "error_pct": 100.0 * (measured - d) / d,
+                                 "iqr": res.stats["distance_mm"]["iqr"] / 10.0, "n_valid": res.n_valid,
+                                 "head_pitch_deg": res.median("head_pitch_deg")})
+                    print(f"{tag}[distance] true {d:.1f} cm  measured {measured:.1f} cm  error {measured - d:+.2f} cm")
+                for drop in ([] if finished else drops):
+                    expected = float(np.degrees(np.arctan2(drop, args.drop_distance)))
+                    res = wait_and_capture(cap, tracker, cam, person, [
+                        (f"{tag}DROP {drop:.0f} cm: camera lens {drop:.0f} cm BELOW eye level, "
+                         f"{args.drop_distance:.0f} cm away horizontally", GREEN),
+                        "Keep your head level (as in calibration); look at the camera with your eyes.",
+                    ], args.seconds, mirror)
+                    if res is False:
+                        finished = True
+                        break
+                    if res is None:
+                        continue
+                    measured = res.median("vertical_deg")
+                    lens = 0.5 * (res.median("R_lens_drop_mm") + res.median("L_lens_drop_mm"))
+                    rows.append({"person": args.person, "repeat": rep,
+                                 "kind": "drop_angle", "unit": "deg", "true": expected, "measured": measured,
+                                 "error": measured - expected,
+                                 "error_pct": 100.0 * (measured - expected) / expected if expected else float("nan"),
+                                 "iqr": res.stats["vertical_deg"]["iqr"], "n_valid": res.n_valid,
+                                 "head_pitch_deg": res.median("head_pitch_deg")})
+                    print(f"{tag}[drop] {drop:.0f} cm: expected {expected:.1f} deg  measured {measured:.1f} deg  "
+                          f"lens drop {lens:.1f} mm (expected {C.LENS_DISTANCE_MM * drop / args.drop_distance:.1f} mm)")
     finally:
         cap.release()
         cv2.destroyAllWindows()
@@ -215,7 +232,7 @@ def main() -> None:
         print("No measurements recorded.")
         return
     stamp = time.strftime("%Y%m%d_%H%M%S")
-    csv_path = os.path.join(default_data_dir(), f"validation_{stamp}.csv")
+    csv_path = os.path.join(default_data_dir(), f"validation_{args.person}_{stamp}.csv")
     with open(csv_path, "w", newline="", encoding="utf-8") as fh:
         writer = csv.DictWriter(fh, fieldnames=list(rows[0].keys()))
         writer.writeheader()

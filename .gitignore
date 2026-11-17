@@ -4,3 +4,4 @@ __pycache__
 *.mp4
 models/vosk-en/
 models/vosk-hi/
+models/piper/

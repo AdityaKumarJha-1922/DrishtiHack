@@ -1,0 +1,225 @@
+"""App: translations, voice selection, and the whole demo flow driven through Tk (no camera, no sound)."""
+from __future__ import annotations
+
+import json
+import time
+from pathlib import Path
+
+import pytest
+
+from app import i18n
+from app.icons import TASKS, emoji_image
+from app.tts import SilentSpeaker, VoiceInfo, find_espeak, pick_voice
+from core.capture import Session
+from core.report import parse_sms
+
+DEMO = Path(__file__).resolve().parents[1] / "app" / "demo" / "demo_session.json"
+
+
+# ---------------------------------------------------------------- translations
+
+def test_all_languages_complete():
+    langs = i18n.available_languages()
+    codes = [l.code for l in langs]
+    assert {"en", "hi"} <= set(codes)
+    ref = next(l for l in langs if l.code == "en")
+    for lang in langs:
+        assert i18n.check_language(lang, ref) == [], lang.code
+        assert lang.font and lang.name and lang.tts.get("windows_languages")
+
+
+def test_every_task_has_a_label():
+    en = i18n.load_language(i18n.LANG_DIR / "en.json")
+    for task_id, _ in TASKS:
+        assert f"task_{task_id}" in en.strings
+
+
+def test_translator_fallback_and_format():
+    en = i18n.Language("en", "English", "Segoe UI", strings={"a": "A {x}", "b": "B"})
+    xx = i18n.Language("xx", "X", "Segoe UI", strings={"a": "XA {x}"})
+    t = i18n.Translator(xx, en)
+    assert t("a", x=1) == "XA 1" and t("b") == "B" and t("missing") == "missing"
+
+
+def test_check_language_reports_problems():
+    ref = i18n.Language("en", "English", "f", strings={"a": "{cm} cm", "b": "x"})
+    bad = i18n.Language("xx", "X", "f", strings={"a": "{n} cm", "c": "y"})
+    problems = " ".join(i18n.check_language(bad, ref))
+    assert "missing 'b'" in problems and "placeholders" in problems and "unknown key 'c'" in problems
+
+
+def test_new_language_is_just_a_file(tmp_path):
+    src = json.loads((i18n.LANG_DIR / "en.json").read_text(encoding="utf-8"))
+    src.update(code="mr", name="मराठी", order=3)
+    (tmp_path / "en.json").write_text((i18n.LANG_DIR / "en.json").read_text(encoding="utf-8"), encoding="utf-8")
+    (tmp_path / "mr.json").write_text(json.dumps(src, ensure_ascii=False), encoding="utf-8")
+    assert [l.code for l in i18n.available_languages(tmp_path)] == ["en", "mr"]
+
+
+# ---------------------------------------------------------------- voices
+
+def test_pick_voice_order_and_language():
+    voices = [VoiceInfo("Zira", ("409",)), VoiceInfo("Heera", ("4009",)), VoiceInfo("Kalpana", ("439",))]
+    assert pick_voice(voices, ["4009", "409"]).name == "Heera"
+    assert pick_voice(voices, ["439"]).name == "Kalpana"
+    assert pick_voice(voices[:2], ["439"]) is None
+    assert pick_voice([VoiceInfo("Multi", ("409", "9"))], ["9"]).name == "Multi"
+
+
+def test_find_espeak_uses_path(monkeypatch):
+    monkeypatch.setattr("shutil.which", lambda name: r"C:\x\espeak-ng.exe" if name == "espeak-ng" else None)
+    assert find_espeak() == r"C:\x\espeak-ng.exe"
+
+
+def test_piper_model_path(tmp_path):
+    from app.tts import piper_model_path
+
+    assert piper_model_path("", tmp_path) is None
+    (tmp_path / "v.onnx").write_bytes(b"x")
+    assert piper_model_path("v", tmp_path) is None            # config json missing
+    (tmp_path / "v.onnx.json").write_text("{}")
+    assert piper_model_path("v", tmp_path) == tmp_path / "v.onnx"
+
+
+def test_hindi_piper_voice_speaks(monkeypatch):
+    """Real Piper Hindi model, playback intercepted: switch is instant, audio is produced."""
+    from app.tts import Speaker, piper_available, piper_model_path
+
+    hi = i18n.load_language(i18n.LANG_DIR / "hi.json")
+    if not piper_available() or piper_model_path(hi.tts.get("piper_voice", "")) is None:
+        pytest.skip("piper-tts or models/piper/<voice>.onnx not installed")
+    import sounddevice as sd
+
+    played = []
+    monkeypatch.setattr(sd, "play", lambda data, sr: played.append((len(data), sr)))
+    monkeypatch.setattr(sd, "stop", lambda: None)
+    s = Speaker(enable_windows=False, espeak_path=None)
+    t = time.perf_counter()
+    assert s.set_language(hi.tts, wait=False).startswith("voice: Piper")
+    assert time.perf_counter() - t < 0.2 and s.speaks
+    s.say(hi.strings["btn_stop"])
+    end = time.monotonic() + 60
+    while not played and time.monotonic() < end:
+        time.sleep(0.05)
+    s.close()
+    assert played, "no audio"
+    samples, sr = played[0]
+    assert sr == 22050 and 0.2 < samples / sr < 3.0
+
+
+def test_emoji_icons_render():
+    img = emoji_image("📖", 64, "✅")
+    assert img.size == (64, 64) and img.getbbox() is not None
+
+
+# ---------------------------------------------------------------- full demo flow
+
+@pytest.fixture(scope="module")
+def _tk_interp():
+    """One Tk interpreter for the module: creating a second one in the same
+    process intermittently fails to load tk.tcl on Windows (the app itself
+    only ever creates one)."""
+    tk = pytest.importorskip("tkinter")
+    try:
+        root = tk.Tk()
+    except tk.TclError as exc:
+        pytest.skip(f"no display: {exc}")
+    root.withdraw()
+    yield root
+    root.destroy()
+
+
+@pytest.fixture
+def tk_root(_tk_interp):
+    """A fresh top-level window per test; the app destroys it on quit."""
+    import tkinter as tk
+
+    top = tk.Toplevel(_tk_interp)
+    yield top
+    if top.winfo_exists():
+        top.destroy()
+
+
+def pump(root, cond, timeout=20.0):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        root.update()
+        if cond():
+            return True
+        time.sleep(0.01)
+    raise AssertionError("timed out waiting for the app")
+
+
+@pytest.mark.parametrize("lang_code", ["hi", "en"])
+def test_demo_flow_end_to_end(tk_root, tmp_path, lang_code):
+    from app.main import NayanApp
+    from app.worker import DemoWorker
+
+    worker = DemoWorker(Session.load(str(DEMO)), speed=25).start()
+    speaker = SilentSpeaker()
+    app = NayanApp(tk_root, worker, speaker, out_dir=str(tmp_path), size=(1280, 800), fullscreen=False,
+                   demo_source=str(DEMO))
+    try:
+        assert app.screen_name == "language"
+        app.choose_language(next(l for l in app.languages if l.code == lang_code))
+        assert app.screen_name == "camera_demo"
+        app.primary_cmd()                                   # Next
+        assert app.screen_name == "zero"
+        app.primary_cmd()                                   # Start
+        pump(tk_root, lambda: app.screen_name == "zero_ok")
+        assert worker.person is not None
+        app.primary_cmd()                                   # Next
+        assert app.screen_name == "tasks"
+        app.finish_tasks()                                  # no task yet: must refuse
+        assert app.screen_name == "tasks"
+
+        for task_id in ["reading", "sewing", "shop", "phone"]:
+            app.show_task_intro(task_id)
+            app.primary_cmd()                               # Start capture
+            pump(tk_root, lambda: app.screen_name in ("capture_ok", "capture_fail"))
+            assert app.screen_name == "capture_ok", task_id
+            app.primary_cmd()                               # Next
+        assert list(app.tasks) == ["reading", "sewing", "shop", "phone"]
+
+        app.primary_cmd()                                   # Done -> near test
+        for kind in ("near", "far"):
+            for n in range(3):
+                pump(tk_root, lambda: app.screen_name == f"{kind}_intro")
+                app.primary_cmd()                           # Start trial
+                assert app.screen_name == f"{kind}_trial"
+                pump(tk_root, lambda: len(app.trials[kind]) == n + 1)
+        pump(tk_root, lambda: app.screen_name == "card", timeout=60)
+
+        sms = app.result["sms_text"]
+        d = parse_sms(sms)
+        assert [t["name"] for t in d["tasks"]] == ["reading", "sewing", "shop", "phone"]
+        assert d["near"] == {"status": "measured", "cm": 48} and d["far"]["status"] == "clear"
+        for key in ("lens_map", "card", "strip", "session"):
+            assert Path(app.result[key]).is_file()
+        saved = json.loads(Path(app.result["session"]).read_text(encoding="utf-8"))
+        assert saved["notes"]["app"]["language"] == lang_code and "focus_tests" in saved["notes"]
+
+        app.primary_cmd()                                   # Next person
+        assert app.screen_name == "language" and app.tasks == {}
+        assert speaker.said, "prompts were sent to the speaker"
+    finally:
+        app.quit(confirm=False)
+
+
+def test_stop_button_ends_demo_trial_early(tk_root, tmp_path):
+    from app.main import NayanApp
+    from app.worker import DemoWorker
+
+    worker = DemoWorker(Session.load(str(DEMO)), speed=1).start()
+    app = NayanApp(tk_root, worker, SilentSpeaker(), out_dir=str(tmp_path), size=(1280, 800), fullscreen=False)
+    try:
+        app.choose_language(app.english)
+        app.show_focus("near")
+        app.primary_cmd()                                   # Start trial (demo moves 45 -> 48 cm over 3 s)
+        pump(tk_root, lambda: worker.busy)
+        app.primary_cmd()                                   # STOP (also what SPACE does)
+        pump(tk_root, lambda: len(app.trials["near"]) == 1, timeout=5)
+        t = app.trials["near"][0]
+        assert t.outcome == "stop" and t.signal == "key" and 440 <= t.distance_mm <= 485
+    finally:
+        app.quit(confirm=False)

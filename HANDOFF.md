@@ -365,8 +365,8 @@ Module 1's schema is unchanged (`schema_version` stays 1); the block lives in th
 Reads a Session (object, dict or JSON path) including `notes["focus_tests"]`; changes nothing in it. Every PNG carries the footer **"Pre-consultation profile. Not a prescription."** (`report.FOOTER`).
 
 ```bash
-.venv\Scripts\python.exe tools\make_report.py                      # newest data/session_*.json
-.venv\Scripts\python.exe tools\make_report.py data\session_X.json --lens-width 50 --lens-height 30 --bridge 18 --fitting-height 18
+.venv\Scripts\python.exe tools\session_card.py                      # newest data/session_*.json
+.venv\Scripts\python.exe tools\session_card.py data\session_X.json --lens-width 50 --lens-height 30 --bridge 18 --fitting-height 18
 ```
 
 Writes `<session>_lens_map.png`, `_strip.png`, `_card.png` (all 1200 px wide) and `_sms.txt` next to the session. Rendered examples from a synthetic session: `data/sample_report/` (gitignored with the rest of `data/`).
@@ -457,3 +457,124 @@ build_sms(src, frame=None) -> str; parse_sms(text) -> dict; is_gsm7(text) -> boo
 - The frame-depth check uses a rectangular lens box; rounded or tapered lens shapes have less room in the corners.
 - SMS numbers are rounded to whole cm / ° / mm; the JSON keeps full precision.
 - Tested: 29 tests in `tests/test_report.py` (SMS round trip and malformed input, flags, gaps, orientation, PNG width, empty session, JSON-path input). The PNGs were checked by eye on a synthetic session only, not on a real one.
+
+---
+
+# Patient app (`app/`, Tkinter + OpenCV, offline)
+
+```bash
+.venv\Scripts\python.exe -m app                     # live camera, full screen
+.venv\Scripts\python.exe -m app --demo              # replay app/demo/demo_session.json, no camera
+.venv\Scripts\python.exe -m app --demo data\session_X.json --windowed --speed 2
+```
+
+Options: `--camera N`, `--windowed`, `--silent` (no speech), `--speed` (demo replay), `--out DIR` (default `data/`).
+
+## 18. Why Tkinter, not Streamlit (measured on the project laptop, 1280×720, FaceLandmarker running)
+
+| | Streamlit 1.65 (`st.image` loop, server-side OpenCV) | Tkinter window |
+|---|---|---|
+| Frames shown per second | 24.5 | 26.5 |
+| Button press during the live view | Restarts the whole script: the running loop is killed and that run's data were lost; the stream came back after 0.54 s | Handled by the event loop; stream not interrupted |
+| Extra install | ~260 MB of packages, plus a browser | none (stdlib + Pillow) |
+
+A 5 s capture or a focus trial must not be killed by a tap, so Streamlit's rerun model is the deciding problem. Inside the app the live view runs at about 15 fps (the UI thread also scales and draws each frame); enough for positioning, and measurements are taken on the worker thread at the camera rate.
+
+## 19. Flow and controls
+
+language → camera setup (A4, helper) → zero reference → task loop → near test (3 trials) → far test (3 trials) → card.
+
+- Every step is a large button; **SPACE/ENTER** = main button (**STOP** during a focus trial), **ESC** = back, **R** = repeat the spoken prompt, **F11** full screen, **Ctrl+Q** quit (asks). No typing anywhere.
+- Language screen shows each language's name in its own script. Tasks are emoji pictures (📖 reading, 🪡 sewing, 📱 phone, 🏪 shop counter, 💻 computer, 🔪 cutting vegetables, ✍ writing); a captured task gets a ✅ badge and can be repeated (the new capture replaces the old). Task ids are stored in English in the session so reports and SMS stay English.
+- Camera setup: stored calibration for this camera + resolution is offered first. The A4 step asks the hold distance by buttons (30 / 40 / 50 cm) and accepts automatically when the detected sheet is steady for 20 frames (spread < 1.5 %); **Mark by hand** freezes the frame for two taps on the long edge.
+- Focus trials: STOP button, SPACE, or voice ("stop" / "ruko", if the vosk models are present; loaded in the background when the near test opens and closed at the card). "Never clear" / "Still clear" record a trial without an end point. Far trials refuse to start beyond 55 cm.
+- Card screen: lens map, the SMS line in large type, **Copy message** (Windows clipboard), **Full card** (scrollable), **Next person**. Saves `data/session_<ts>.json` (with `notes["app"] = {"language", "demo_replay_of"}`) and `data/reports/session_<ts>_{lens_map,strip,card}.png` + `_sms.txt`.
+
+## 20. Languages (one file each)
+
+`app/lang/<code>.json`: `code`, `name` (in its own script), `order`, `font` (a Windows font with the script; Hindi uses Nirmala UI), `tts` (`windows_languages` = voice language ids in hex, `espeak_voice`, `rate`), `strings`. A new language is a new file; missing keys fall back to English, and `tests/test_app.py` fails if a file lacks a key or changes a `{placeholder}`. **The Hindi strings were written by the developer, not by a native speaker; have them reviewed.**
+
+Text rendering: all text is drawn by Tk, which shapes Devanagari correctly on Windows; Pillow is used only for emoji (without libraqm it mis-places Hindi vowel signs).
+
+## 21. Spoken prompts (`app/tts.py`)
+
+Order per language (from its language file's `tts` block): **Piper** neural voice → Windows voice (SAPI through `comtypes`, classic and OneCore voices) → espeak-ng command line → silent (prompts on screen only; a one-line notice under the title says so).
+
+| Language | Voice on the project laptop |
+|---|---|
+| Hindi | **Piper `hi_IN-priyamvada-medium`** (female, 22.05 kHz), `piper_length_scale` 1.1 (10 % slower) |
+| English | Windows **Microsoft Ravi – English (India)** (OneCore) |
+
+Piper setup (done here; on a fresh checkout repeat the download, the folder is gitignored):
+
+- `piper-tts==1.8.0` in `requirements.txt` (brings `onnxruntime`; it bundles its own espeak-ng phoneme data, no system install).
+- Model: `models/piper/hi_IN-priyamvada-medium.onnx` (63.5 MB) and `.onnx.json`, from `https://huggingface.co/rhasspy/piper-voices/resolve/main/hi/hi_IN/priyamvada/medium/`. Other Hindi voices there: `pratham` (male), `rohan` (male); switch with `piper_voice` in `app/lang/hi.json`.
+- **Licences:** piper-tts 1.8 is GPL-3.0. pratham and priyamvada are trained on a CC BY-NC-SA 4.0 dataset (non-commercial); rohan on the IIT Madras IndicTTS licence. Fine for the hackathon; check before any commercial use.
+
+Timing measured on the project laptop (playback intercepted, nothing played):
+
+| | |
+|---|---|
+| Load model | 1.3 s |
+| First synthesis (onnxruntime warm-up) | 5.7 s |
+| Later synthesis | 0.05–0.1 × real time (a 10.7 s prompt in 0.65 s) |
+| Hindi prompt to playback | 0.18–0.28 s new, 0 s cached |
+
+So the app calls `Speaker.preload(...)` at start: a separate thread loads and warms the Piper voices and pre-synthesizes the first prompts while the language screen and camera start up. Synthesized prompts are cached (64). `set_language(..., wait=False)` never blocks the screen; the app shows the "no voice" notice only after the switch has finished (`speaker.pending`). Phonemes for the Hindi prompts were checked to be Devanagari-derived (e.g. रुको → `ɾˈʊkoː`). **Not checked: how it sounds** — listen with `python -m app --demo`, choose हिन्दी.
+
+`pyttsx3` was not used: it only sees the classic SAPI voices (not the Indian-English OneCore ones), so the app drives SAPI directly with `comtypes`. Without Piper, Hindi would need a Windows Hindi voice (Settings → Time & language → Speech → Add voices) or espeak-ng; both are still picked up automatically.
+
+## 22. Demo mode
+
+`DemoWorker` replays a saved session: zero reference returns its person calibration, each task button replays the saved task over 5 s, focus trials animate to the saved distances (STOP still works), and the card is rebuilt from the replayed data. Any session JSON works; task buttons are the saved task names.
+
+`app/demo/demo_session.json` (committed) is **synthetic**: generated by `tools/make_demo_session.py` from the virtual head through the real pipeline (reading, sewing, shop, phone; near point 48 cm, far clear to 70 cm). Its `notes["synthetic"]` says so.
+
+The camera screen offers **Run demo** when the camera fails, so a live presentation can fall back without restarting.
+
+## 23. Internals worth knowing
+
+- `app/worker.py`: one thread owns the camera and FaceTracker; the UI polls `latest()` every 15 ms and receives job results through a queue. Jobs: `zero`, `capture(task_id)`, `trial(kind, stop_signal)`. A screen change drops late job results.
+- Automatic garbage collection is switched off while the app runs and done on the Tk thread every 2 s: otherwise a background thread can free Tk images and Tcl aborts the process (seen in testing as "Windows fatal exception 0x80000003").
+- Startup takes ~9.5 s for the camera and model on this laptop; it happens in the background while the language screen is shown.
+
+## 24. Tested
+
+- `tests/test_app.py` (13 tests): every language file complete with matching placeholders, task labels, voice selection by language id, emoji rendering, the **whole demo flow through the real Tk UI in Hindi and English** (language → … → card, SMS parsed back, files written, next person), and STOP ending a trial early.
+- By eye: all screens in Hindi and English in a 1366×800 window (demo mode), and the zero-reference and A4 screens on the live camera (frames shown, quality border, ~15 fps).
+- Piper: Hindi model loads, switch is instant, a prompt produces 22.05 kHz audio (`test_hindi_piper_voice_speaks`, skipped when the model is absent).
+- **Not tested:** a full live run (zero reference, task capture and focus trials on the camera), touch screens, how the Hindi voice sounds, and voice STOP inside the app.
+
+---
+
+# Validation report and demo (`tools/make_report.py`, `DEMO.md`)
+
+## 25. Pilot validation report
+
+`tools/make_report.py` is now the **validation** report. The per-session card renderer that used that name moved to `tools/session_card.py` (same options).
+
+```bash
+.venv\Scripts\python.exe tools\validate.py --person P01 --repeats 5      # one participant, 5 full repeats
+.venv\Scripts\python.exe tools\make_report.py                           # pools data/validation_*.csv
+```
+
+- `tools/validate.py` gained `--person` (participant code, no names) and `--repeats N` (whole protocol N times; move away and re-position between repeats). CSV name is `validation_<person>_<timestamp>.csv` with new columns `person`, `repeat`. Older CSVs without them are read as person `unknown`.
+- Said vs measured: `data/said_vs_measured.csv` (template `tools/said_vs_measured_template.csv`), columns `person,task,said_cm,session,measured_cm`; the measured value is the task's median distance from the named session JSON, or `measured_cm` directly.
+- Output in `data/validation_report/`: `report.md`, `distance_bland_altman.png`, `angle_bland_altman.png`, `said_vs_measured.png` (1200 px wide), `summary.json`.
+- Statistics: bias with 95 % CI, SD, limits of agreement bias ± 1.96 SD with approximate CI (± t·√(3SD²/n)), MAE, MAPE (rows with reference 0 excluded); per-target table; within-subject SD from same-person repeats and repeatability coefficient 2.77·Sw. The report notes that repeated measurements from the same person are not independent (limits then too narrow).
+- Every report and plot states the sample size and the word "pilot"; with no data it says "no validation data collected yet".
+- **Current state (2026-11-17): no validation CSVs or saved sessions exist on the project laptop**, so no real accuracy figure exists. The tool was checked on synthetic CSVs only (`tests/test_validation_report.py`, 6 tests).
+
+## 26. Demo
+
+`DEMO.md`: the 60-second script (live window plus a demo-replay window on the card screen), pre-demo checklist (power, camera free, 1280×720, `cam0_1280x720` in `data/camera_calibration.json`, models, lighting, sound, fallback), and backup-video recording (OBS display capture without a webcam source; Game Bar as built-in alternative).
+
+## 27. Printable focus card (`print/focus_card.pdf`)
+
+`tools/make_focus_card.py` writes an A4 page with four cut-out cards, eight "look-here" dots to stick beside the camera lens, and a 50 mm print-check bar. **Print at 100 % / Actual size**; if the bar is not 50 mm, the target size is wrong.
+
+- **Target:** each card has one boxed block of 5-point text, and the patient watches only that block. The English and digit lines are Times New Roman 5 pt, i.e. N5 at 100 %. The Hindi line is Nirmala UI at the same 5 pt; that is not a standard N-size, it is there so Hindi readers see familiar letters. The page says it is not a validated vision test chart.
+- **Same card every time:** use the same card for all trials and people, because the near/far point depends on the target size.
+- **How text is drawn:** with HarfBuzz (`uharfbuzz==0.56.4`, in `requirements.txt`) and drawn as vector outlines, so Devanagari is correct and every size is exact in mm. A character a font cannot draw raises an error instead of printing an empty box.
+- **Needs the Windows fonts** Nirmala UI, Times New Roman and Arial.
+- **Checked:** page is A4 (MediaBox), the bar renders at 50.0 mm at 300 dpi, and a 5 pt capital H is 1.17 mm tall (`tests/test_focus_card.py`, 4 tests). Not yet checked on a real printer.
