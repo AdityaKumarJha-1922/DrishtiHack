@@ -51,7 +51,7 @@ class Snapper:
         self.root.attributes("-topmost", True)
         self.worker = DemoWorker(Session.load(str(DEMO_SESSION)), speed=speed).start()
         self.app = NayanApp(self.root, self.worker, SilentSpeaker(), out_dir=str(out / "_session"), size=size,
-                            fullscreen=False, demo_source=str(DEMO_SESSION))
+                            fullscreen=False, demo_source=str(DEMO_SESSION), countdown_ms=400)
         self.root.geometry(f"{size[0]}x{size[1]}+0+0")
 
     # -- helpers ---------------------------------------------------------------
@@ -88,17 +88,14 @@ class Snapper:
         app, w = self.app, self.worker
         self.pump(timeout=0.5)
         self.snap("language")
-        app.choose_language(next(l for l in app.languages if l.code == self.lang))
-        self.snap("camera_demo")
 
-        # Helper / error states of the camera step (not reachable in demo mode).
+        # Helper-only and error states of the camera step (not reached in demo mode by themselves).
+        app.choose_language(next(l for l in app.languages if l.code == self.lang))
         w.error = "Cannot open camera index 0"
         app.show_camera()
         self.snap("camera_error")
         w.error = ""
         w.demo = False                    # pretend a live camera, so the helper screens render
-        app.show_camera()
-        self.snap("camera_have")
         app.show_a4_distance()
         self.snap("a4_distance")
         app.show_a4(40)
@@ -106,17 +103,18 @@ class Snapper:
         w.mode = "preview"
         w.demo = True
 
-        app.show_zero()
+        app.show_camera()                 # demo: straight on to the Look step
+        self.wait_screen("zero")
         self.snap("zero")
         app.primary_cmd()
-        self.pump(timeout=0.05)
-        self.snap("zero_running", settle=0.02)   # the demo finishes in ~0.1 s at speed 8
+        self.pump(timeout=0.15)
+        self.snap("zero_countdown", settle=0.02)
         self.wait_screen("zero_ok")
-        self.snap("zero_ok")
+        self.snap("zero_ok", settle=0.2)
         app.show_tasks()
         self.snap("tasks_empty")
-        app.finish_tasks()                # refused: shows the "do one task first" message
-        self.snap("tasks_need_one")
+        app.finish_tasks()                # refused: shows the "do one task first" toast
+        self.snap("tasks_need_one", settle=0.3)
 
         task_ids = app.task_ids()
         for i, tid in enumerate(task_ids):
@@ -125,11 +123,12 @@ class Snapper:
                 self.snap("task_intro")
             app.primary_cmd()
             if i == 0:
-                self.pump(timeout=0.15)
+                self.pump(lambda: w.busy, 5)
+                self.pump(timeout=0.2)
                 self.snap("capture", settle=0.02)
             self.wait_screen("capture_ok")
             if i == 0:
-                self.snap("capture_ok")
+                self.snap("capture_ok", settle=0.2)
         app.show_tasks()
         self.snap("tasks_done")
         failed = TaskResult(name=task_ids[0], ok=False, rejected={"head_yaw": 40, "blink": 5})
@@ -143,14 +142,17 @@ class Snapper:
                     self.snap(f"{kind}_intro")
                 app.primary_cmd()
                 if n == 0:
-                    self.pump(timeout=0.4)
-                    self.snap(f"{kind}_trial")
+                    self.pump(lambda: w.busy, 5)
+                    self.pump(timeout=0.1)
+                    self.snap(f"{kind}_trial", settle=0.02)   # while the trial runs (STOP visible)
                 self.pump(lambda: len(app.trials[kind]) == n + 1, 20)
         self.pump(lambda: app.screen_name in ("card", "card_wait"), 10)
         if app.screen_name == "card_wait":
             self.snap("card_wait", settle=0.02)   # the report renders in ~1 s; grab before it replaces this
         self.wait_screen("card", 60)
         self.snap("card")
+        app.show_result_tab("doctor")
+        self.snap("card_doctor")
 
         app.full_card(app.result["card"])
         self.pump(timeout=0.6)
@@ -163,6 +165,10 @@ class Snapper:
 
         app.display_card({"error": "RuntimeError('example: report could not be written')"})
         self.snap("card_error")
+        app.show_tasks()
+        app.open_helper()
+        self.snap("helper_panel")
+        app.close_helper()
 
     def close(self) -> None:
         try:

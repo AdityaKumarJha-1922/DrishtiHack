@@ -99,14 +99,19 @@ The first command uses the live camera, full screen. The second replays a saved 
 
 Useful options: `--windowed`, `--camera 1`, `--silent`, `--demo path\to\session.json`.
 
-Flow: choose language (हिन्दी / English) → camera setup → look at the camera → pick daily tasks by picture → near and far focus tests → card with lens map and **Copy message** (SMS).
+Flow: choose language (हिन्दी / English) → look at the camera → pick daily tasks by picture → near and far focus tests → result: a plain-words page for the patient and an eye-doctor page with the lens map, the SMS (**Copy message**) and a QR code of it.
 
 - **No typing anywhere.**
-- **Where you are:** the top bar shows the six steps (🗣 language, 📷 camera, 👁 look, 📖 tasks, 🔍 focus, 📋 result) with short names — current step ringed in yellow, finished ones with a ✅. **Listen again** (🔊, top right) repeats the spoken prompt on every screen; a short error message slides in above the buttons and leaves after 3 s.
-- **Keys:** SPACE = main button (STOP during a focus test), ESC = back, R = repeat the spoken prompt, F11 = full screen, Ctrl+Q = quit.
-- **First run, once per camera and resolution:** the helper holds the A4 sheet flat at 30, 40 or 50 cm; the app detects it and saves `data/camera_calibration.json`.
+- **Where you are:**
+  - The top bar shows the six steps (🗣 language, 📷 camera, 👁 look, 📖 tasks, 🔍 focus, 📋 result): current ringed in yellow, finished with a ✅.
+  - **Listen again** (🔊) repeats the spoken prompt.
+- **Coaching:** the camera view shows a face outline and one hint at a time ("come a little closer", "more light"), and counts down 3-2-1 before each capture.
+- **Focus tests:** **STOP** is a big red bar across the bottom; you can also press SPACE or say "stop" / "ruko".
+- **Keys:** SPACE = main button (STOP during a focus test), ESC = back, R = repeat the spoken prompt, F11 = full screen, **F2 = helper panel**, Ctrl+Q = quit.
+- **Helper panel** (F2, or hold the app title for 2 s): text size, camera choice, set up the camera again, voice test, demo. Patients never see it.
+- **First run, once per camera and resolution:** the helper holds the A4 sheet flat at 30, 40 or 50 cm; the app detects it and saves `data/camera_calibration.json`. After that, the patient never sees this step (redo it from the helper panel).
 - **Focus tests:** print [`print/focus_card.pdf`](print/focus_card.pdf) at **100 % / Actual size**, check that its bar measures 50 mm, and cut out one card. Stick one of its "look-here" dots right beside the camera lens.
-- **Screenshot check:** `.venv\Scripts\python.exe tools\ui_snapshots.py` renders all 24 screens per language and size (हिन्दी/English × 1366×768 and 1920×1080) into `data\ui_snapshots\<lang>_<WxH>_<NN>_<screen>.png`: language, camera_demo, camera_error, camera_have, a4_distance, a4, zero, zero_running, zero_ok, tasks_empty, tasks_need_one, task_intro, capture, capture_ok, tasks_done, capture_fail, near_intro, near_trial, far_intro, far_trial, card_wait, card, full_card, card_error. Use `--langs hi --sizes 1366x768 --only language,card` to limit the run (the window covers the screen while it runs).
+- **Screenshot check:** `.venv\Scripts\python.exe tools\ui_snapshots.py` renders all 24 screens per language and size (हिन्दी/English × 1366×768 and 1920×1080) into `data\ui_snapshots\<lang>_<WxH>_<NN>_<screen>.png`: language, camera_error, a4_distance, a4, zero, zero_countdown, zero_ok, tasks_empty, tasks_need_one, task_intro, capture, capture_ok, tasks_done, capture_fail, near_intro, near_trial, far_intro, far_trial, card_wait, card, card_doctor, full_card, card_error, helper_panel. Use `--langs hi --sizes 1366x768 --only language,card` to limit the run (the window covers the screen while it runs).
 
 Results go to `data/session_<time>.json` and `data/reports/` (lens map, card and SMS). `data/` is gitignored, so measurements of people never end up in git.
 

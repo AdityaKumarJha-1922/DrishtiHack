@@ -137,7 +137,7 @@ def _patient_tab(app, parent) -> None:
         row = tk.Frame(rows, bg=PANEL, padx=app.base, pady=int(app.base * 0.3))
         row.pack(fill="x", pady=int(app.base * 0.2))
         tk.Label(row, image=app.photo(task_emoji(task_id), icon), bg=PANEL).pack(side="left")
-        tk.Label(row, image=app.photo(STATUS_ICON[status], int(icon * 0.7)), bg=PANEL).pack(
+        tk.Label(row, image=app.photo(STATUS_ICON[status], int(icon * 0.95)), bg=PANEL).pack(
             side="left", padx=(int(app.base * 0.3), int(app.base * 0.6)))
         tk.Label(row, text=app.t(f"result_{status}", task=app.task_label(task_id)), font=app.font(1.15, True),
                  fg=FG, bg=PANEL, wraplength=int(app.W * 0.6), justify="left", anchor="w").pack(
@@ -152,7 +152,7 @@ def _doctor_tab(app, parent) -> None:
     right.pack(side="left", fill="y", padx=(app.base, 0))
 
     img = Image.open(paths["lens_map"]).convert("RGB")
-    scale = min(app.W * 0.52 / img.width, app.H * 0.46 / img.height)
+    scale = min(app.W * 0.50 / img.width, app.H * 0.40 / img.height)
     img = img.resize((int(img.width * scale), int(img.height * scale)), Image.LANCZOS)
     ph = app.keep_image(ImageTk.PhotoImage(img))
     tk.Label(left, image=ph, bg=BG).pack()
@@ -166,7 +166,7 @@ def _doctor_tab(app, parent) -> None:
     sms.insert("1.0", paths["sms_text"])
     sms.configure(state="disabled")
     sms.pack(side="left", anchor="n")
-    qr = _qr_photo(app, paths["sms_text"], int(app.H * 0.2))
+    qr = _qr_photo(app, paths["sms_text"], int(app.H * 0.16))
     if qr is not None:
         qr_box = tk.Frame(top, bg=BG)
         qr_box.pack(side="left", padx=(int(app.base * 0.5), 0))
@@ -180,10 +180,13 @@ def _doctor_tab(app, parent) -> None:
         app.root.update()
         copied.configure(text="✓ " + app.t("copied"))
 
-    app.button(right, " " + app.t("btn_copy"), copy, "primary", ICON["copy"]).pack(anchor="w", fill="x")
+    buttons = tk.Frame(right, bg=BG)          # side by side, so the column fits at 1366x768
+    buttons.pack(anchor="w", fill="x")
+    app.button(buttons, " " + app.t("btn_copy"), copy, "primary", ICON["copy"], scale=1.0).pack(
+        side="left", fill="x", expand=True)
+    app.button(buttons, " " + app.t("btn_full_card"), lambda: app.full_card(paths["card"]), "secondary",
+               ICON["card"], scale=1.0).pack(side="left", fill="x", expand=True, padx=(int(app.base * 0.4), 0))
     copied.pack(anchor="w", pady=int(app.base * 0.2))
-    app.button(right, " " + app.t("btn_full_card"), lambda: app.full_card(paths["card"]), "secondary",
-               ICON["card"]).pack(anchor="w", fill="x")
 
 
 def _qr_photo(app, text: str, px: int):

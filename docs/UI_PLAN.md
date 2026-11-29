@@ -326,6 +326,17 @@ Status: **O1, O2 and O3 are done** (branch `ui/foundation`). The spec sections a
   - live camera at 1366×768 in Hindi: step bar and toast over the real camera, 15.5 fps, same as before G0.
 - **Still open, belonging to G5/G6:** the "no voice on this computer" line and the "Camera setup (helper)" screens are still shown to the patient.
 
+**Round 2 (G1–G6 + F1/F3/F4): ✅ built by Opus on branch `ui/round2`, merged into `main`.** One commit per task:
+- each task's strings were added in English and Hindi together (F1), so the strict language test stayed green;
+- tests (F3) were added with each task: coaching-hint rules, face box/brightness, task tiles, full-width STOP (≥ 20 % of the height), result tabs and statuses, the helper panel (SPACE blocked, A+ rebuild), and the idle reset.
+
+Checked:
+- 20 app tests and the full suite pass;
+- all 96 snapshots reviewed in Hindi and English at both sizes; one layout fix: the eye-doctor tab overflowed, so its buttons now sit side by side and the map and QR are smaller;
+- live camera at 1366×768: hints react (head turned → "turn to face the camera"), checklist ticks, the reference calibration works, 15 fps.
+
+Not checked: a full live run of tasks and focus trials with a person, and touch screens.
+
 **Rule for the next rounds:** never loosen a test to make a task pass. If a G task adds English keys, its branch may fail `test_all_languages_complete` until F1 adds the Hindi; run F1 on the same branch before asking for review.
 
 ---

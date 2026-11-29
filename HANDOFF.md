@@ -482,17 +482,66 @@ A 5 s capture or a focus trial must not be killed by a tap, so Streamlit's rerun
 
 ## 19. Flow and controls
 
-language → camera setup (A4, helper) → zero reference → task loop → near test (3 trials) → far test (3 trials) → card.
+language → (camera starts) → look at the camera → task loop → near test (3 trials) → far test (3 trials) → result.
 
-- Every step is a large button; **SPACE/ENTER** = main button (**STOP** during a focus trial), **ESC** = back, **R** = repeat the spoken prompt, **F11** full screen, **Ctrl+Q** quit (asks). No typing anywhere.
-- Top bar: title, **step bar** (G0, replaces the six dots — 🗣 📷 👁 📖 🔍 📋 with short names from the `step_language`…`step_result` keys; current step = yellow ring + bold label, earlier = ✅, later = dim), and an enlarged **Listen again** (🔊) that repeats the prompt. Errors/refusals (`tasks_need_one`, a failed trial retry) appear as a **toast** — icon + one line sliding in above the action bar for 3 s (`app.toast()`, replacing the old red flash label).
-- Shared UI components live in `app/ui/widgets.py` (`StepBar`, `InstructionBanner`, `Toast`, `HelperBand`, `IconTile`, `ProgressRing`, `Countdown`); screens use StepBar and Toast so far — the rest are built and unit-tested, waiting for G1–G6. Screenshots of all 24 screens per language/size: `tools/ui_snapshots.py` (list in README §4).
-- Language screen shows each language's name in its own script. Tasks are emoji pictures (📖 reading, 🪡 sewing, 📱 phone, 🏪 shop counter, 💻 computer, 🔪 cutting vegetables, ✍ writing); a captured task gets a ✅ badge and can be repeated (the new capture replaces the old). Task ids are stored in English in the session so reports and SMS stay English.
-- Camera setup: stored calibration for this camera + resolution is offered first. The A4 step asks the hold distance by buttons (30 / 40 / 50 cm) and accepts automatically when the detected sheet is steady for 20 frames (spread < 1.5 %); **Mark by hand** freezes the frame for two taps on the long edge.
-- Focus trials: STOP button, SPACE, or voice ("stop" / "ruko", if the vosk models are present; loaded in the background when the near test opens and closed at the card). "Never clear" / "Still clear" record a trial without an end point. Far trials refuse to start beyond 55 cm.
-- Card screen: lens map, the SMS line in large type, **Copy message** (Windows clipboard), **Full card** (scrollable), **Next person**. Saves `data/session_<ts>.json` (with `notes["app"] = {"language", "demo_replay_of"}`) and `data/reports/session_<ts>_{lens_map,strip,card}.png` + `_sms.txt`.
+- **Controls:**
+  - Every step is a large button or picture tile; no typing anywhere.
+  - **SPACE/ENTER** press the main button (**STOP** during a focus trial). **ESC** = back, **R** = repeat the spoken prompt, **F11** = full screen, **F2** = helper panel, **Ctrl+Q** = quit (asks).
+  - Mac: Ctrl+Cmd+F full screen, Cmd+Q quit.
+- **Top bar:**
+  - The title. **Hold it for 2 s** to open the helper panel.
+  - The **step bar**: 🗣 📷 👁 📖 🔍 📋 with short names. Current step = yellow ring and bold name, done = ✅, later = dim.
+  - A large **Listen again** (🔊).
+- **Messages:** errors and refusals appear as a **toast** (icon + one line) above the action bar for 3 s; a new toast replaces the old one.
+- **Live view (G1):**
+  - **Face-oval guide**, green when the face is placed well.
+  - **One coaching hint at a time** in a yellow band, in this order: show your face → more light → turn to face the camera → move into the middle → move back / come closer → keep eyes open → hold still. The rules are in `app/ui/coaching.py`; the thresholds are engineering defaults, not clinical values.
+  - The distance hints only work once the person is calibrated.
+  - Before every capture: a **spoken 3-2-1 countdown**, then a **progress ring** with the seconds left.
+- **Language (G5):** each language's name in its own script, with a 🔊 button under it that asks the question in that language's voice.
+- **Camera (G5):**
+  - The patient only sees "Getting ready…". A demo or an already-calibrated camera goes straight to the Look step.
+  - The A4 calibration screens are helper-only (blue "For the helper" band): they appear only when no calibration exists, or from the helper panel.
+    - Hold distance by buttons (30 / 40 / 50 cm).
+    - The sheet is accepted automatically when steady for 20 frames (spread < 1.5 %).
+    - **Mark by hand** freezes the frame for two taps on the long edge.
+  - A camera error shows a friendly line; the raw error goes in the band, with **Try again** and **Run demo**.
+- **Look (G5):** a picture checklist:
+  - glasses off;
+  - camera at eye level — ticked live when the face centre is in the middle band of the frame;
+  - look at the camera — ticked live when the frame passes the quality checks.
 
-> This section matches the state after **G0** on the `ui/F*` branches. The plan schedules F4 after the O4 review: G1–G6 (live-view coaching, task picker, focus tests, result tabs, helper panel) will change screens and controls — refresh this section and README §4 at O4.
+  Next to it, the coached live view, aiming for 35–75 cm. Then: Start → countdown → 1 s → "Done", with a visible auto-advance bar.
+- **Tasks (G2):**
+  - Picture tiles (📖 reading, 🪡 sewing, 📱 phone, 🏪 shop counter, 💻 computer, 🔪 cutting vegetables, ✍ writing, 🔷 other work) and a **Done** tile.
+  - A done task shows ✅ and its distance ("37 cm"), and a counter says how many are done.
+  - Task ids are stored in English, so reports and the SMS stay English.
+  - Capture: ⬆ arrows toward the camera dot, coached live view, countdown, progress ring.
+  - Success: the picture with ✅ and "Reading · 37 cm" in large text, then an auto-return to the tiles.
+- **Focus tests (G3):**
+  - **Intro:** a three-picture strip (card next to the camera → ⏪ closer / ⏩ away → 🛑), trial dots ● ○ ○, Start, and a small Skip.
+  - **Trial screen:**
+    - the live view, with the **distance in large type beside it** (never over the face) and the direction arrow;
+    - a pulsing 🎤 when voice stop ("stop" / "ruko") is active;
+    - a small "Never clear" / "Still clear" button;
+    - **STOP across the full action bar, at least 20 % of the screen height**.
+  - Far trials refuse to start beyond 55 cm.
+- **Result (G4):**
+  - **"For you"** (the default tab): one plain sentence per task. These come only from the existing gap fields: closer than the near point, farther than the far point, inside the clear range, or not tested.
+  - **"For the eye doctor":** the lens map, the SMS, a **QR code of the SMS** (`qrcode==8.2`), **Copy message**, **Full card**, and the session file name in the helper band.
+  - The disclaimer is visible on both tabs.
+  - Saves `data/session_<ts>.json` (with `notes["app"]`) and `data/reports/session_<ts>_{lens_map,strip,card}.png` + `_sms.txt`.
+  - **Idle reset:** after 3 minutes without input (counted from the screen change), the result screen returns to the language screen (`app/config.py` `IDLE_RESET_S`).
+- **Helper panel (G6):** F2, or hold the title for 2 s. It contains:
+  - text size A− / A+ (85–130 %; the screen is rebuilt at once);
+  - camera status and choice of camera 0 / 1 / 2;
+  - set the camera up again;
+  - voice status and a voice test (the "no voice" line no longer appears on patient screens);
+  - run demo;
+  - the output folder.
+
+  SPACE/ENTER don't reach the screen behind it.
+- **Screenshots:** `tools/ui_snapshots.py` renders all 24 screens per language and size (see README).
 
 ## 20. Languages (one file each)
 
