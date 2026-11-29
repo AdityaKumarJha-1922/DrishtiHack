@@ -117,6 +117,8 @@
     "count_1": "One",
     "task_other": "Other work",
     "tasks_done_count": "{n} done",
+    "strip_card": "Card next to the camera",
+    "strip_stop": "Blurred? Say “stop”",
     "distance_cm": "{cm} cm"
   }
 }

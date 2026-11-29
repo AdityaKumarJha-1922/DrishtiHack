@@ -48,6 +48,9 @@ ICON = {
     "near": "🔍",
     "far": "↔️",
     "demo": "🎬",
+    "mic": "🎤",     # voice stop is listening (G3)
+    "closer": "⏪",  # focus test: bring the camera closer (G3)
+    "away": "⏩",    # focus test: move the camera away (G3)
 }
 
 VARIATION_SELECTOR = chr(0xFE0F)

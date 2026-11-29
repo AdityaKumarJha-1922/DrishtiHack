@@ -117,6 +117,8 @@
     "count_1": "एक",
     "task_other": "कोई और काम",
     "tasks_done_count": "{n} हो गए",
+    "strip_card": "कार्ड कैमरे के पास",
+    "strip_stop": "धुंधला? “रुको” बोलें",
     "distance_cm": "{cm} सेमी"
   }
 }

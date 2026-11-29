@@ -367,6 +367,9 @@ def test_stop_button_ends_demo_trial_early(tk_root, tmp_path):
         app.show_focus("near")
         app.primary_cmd()                                   # Start trial (demo moves 45 -> 48 cm over 3 s)
         pump(tk_root, lambda: worker.busy)
+        tk_root.update()                                    # G3: STOP is the widest, tallest button
+        stop_btn = max(app.bottom.winfo_children(), key=lambda w: w.winfo_width())
+        assert stop_btn.winfo_height() >= 0.2 * app.H * 0.95 and stop_btn.winfo_width() >= 0.6 * app.W
         app.primary_cmd()                                   # STOP (also what SPACE does)
         pump(tk_root, lambda: len(app.trials["near"]) == 1, timeout=5)
         t = app.trials["near"][0]
