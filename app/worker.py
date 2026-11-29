@@ -48,7 +48,23 @@ class LiveFrame:
     down_deg: float = float("nan")
     a4: Optional[Tuple[float, np.ndarray]] = None
     progress: Optional[float] = None
+    #: Face bounding box in image pixels (x0, y0, x1, y1), None when unknown (no face, or demo).
+    face_box: Optional[Tuple[float, float, float, float]] = None
+    #: Mean grey level 0-255 of the face area, nan when unknown (used for the "more light" hint).
+    brightness: float = float("nan")
     seq: int = 0
+
+
+def face_box_and_brightness(frame: np.ndarray, landmarks_px: np.ndarray):
+    """Face bounding box (image px) and the mean grey level of the face area (every 4th pixel)."""
+    h, w = frame.shape[:2]
+    x0, y0 = np.clip(landmarks_px.min(axis=0), 0, [w - 1, h - 1])
+    x1, y1 = np.clip(landmarks_px.max(axis=0), 0, [w - 1, h - 1])
+    crop = frame[int(y0):int(y1) + 1:4, int(x0):int(x1) + 1:4]
+    if crop.size == 0:
+        return (float(x0), float(y0), float(x1), float(y1)), float("nan")
+    grey = crop.mean(axis=2) if crop.ndim == 3 else crop
+    return (float(x0), float(y0), float(x1), float(y1)), float(grey.mean())
 
 
 class BaseWorker:
@@ -157,6 +173,8 @@ class LiveWorker(BaseWorker):
     def _frame(self, frame, obs, m=None, progress=None, distance_mm=None) -> LiveFrame:
         lf = LiveFrame(image=frame, size=self.size, found=obs.found, ok=obs.quality.ok, reason=obs.quality.reason,
                        progress=progress)
+        if obs.found and obs.landmarks_px is not None:
+            lf.face_box, lf.brightness = face_box_and_brightness(frame, obs.landmarks_px)
         if m is None and self.person is not None and self.cam is not None and obs.found:
             m = measure_frame(obs, self.cam, self.person)
         if m is not None:

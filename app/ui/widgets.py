@@ -40,21 +40,40 @@ def _faded(image: Image.Image, factor: float) -> Image.Image:
 
 
 class LiveView:
-    """Mirrored camera image with a quality border, big number, status line and progress bar."""
+    """Mirrored camera image with coaching: quality border, face-oval guide, one hint line at the top,
+    a status line at the bottom, a big number and a progress ring.
 
-    def __init__(self, parent, width: int, height: int, font_big, font_text) -> None:
+    ``app.live_view`` sets ``coach`` (show hints and the face guide) and ``target_cm``
+    (wanted distance range for the hints); the app feeds every new frame to ``show``.
+    """
+
+    def __init__(self, parent, width: int, height: int, font_big, font_text, font_hint=None,
+                 font_ring=None) -> None:
         self.w, self.h = int(width), int(height)
+        self.coach = False
+        self.target_cm: Optional[Tuple[float, float]] = None
         self.canvas = tk.Canvas(parent, width=self.w, height=self.h, bg=PANEL, highlightthickness=0)
         c = self.canvas
         self.img_item = c.create_image(0, 0, anchor="nw")
         self.border = c.create_rectangle(4, 4, self.w - 4, self.h - 4, outline=MUTED, width=8)
+        # Face guide: where the face should sit (centre, about a third of the width).
+        gw, gh = self.w * 0.30, self.h * 0.70
+        self.guide = c.create_oval(self.w / 2 - gw / 2, self.h * 0.42 - gh / 2, self.w / 2 + gw / 2,
+                                   self.h * 0.42 + gh / 2, outline=MUTED, width=4, dash=(10, 8), state="hidden")
         self.quad = c.create_polygon(0, 0, 0, 0, outline=GREEN, fill="", width=5, state="hidden")
         self.marks: List[int] = []
         self.big = c.create_text(self.w / 2, self.h * 0.42, text="", fill=FG, font=font_big)
+        # One coaching hint at the top (yellow band), the screen's own status line at the bottom.
+        self.hint_bg = c.create_rectangle(10, 10, self.w - 10, 68, fill=YELLOW, outline="", state="hidden")
+        self.hint = c.create_text(self.w / 2, 39, text="", fill=DARK, font=font_hint or font_text,
+                                  width=self.w - 40, state="hidden")
         self.text_bg = c.create_rectangle(10, self.h - 72, self.w - 10, self.h - 12, fill=BG, outline="",
                                           state="hidden")
         self.text = c.create_text(self.w / 2, self.h - 42, text="", fill=FG, font=font_text, width=self.w - 30)
-        self.bar = c.create_rectangle(0, self.h - 10, 0, self.h, fill=YELLOW, outline="")
+        self.bar = c.create_rectangle(0, self.h - 10, 0, self.h, fill=YELLOW, outline="", state="hidden")
+        ring_px = int(min(self.w, self.h) * 0.26)
+        self.ring = ProgressRing(c, size=ring_px, font=font_ring or font_text, bg=PANEL)
+        self.ring_item = c.create_window(self.w - 16, 16 + 0, window=self.ring, anchor="ne", state="hidden")
         self.photo = None
         self._placeholder = None
         self.last: Optional[LiveFrame] = None
@@ -78,8 +97,35 @@ class LiveView:
             self.canvas.itemconfigure(self.img_item, image=self.photo)
         colour = GREEN if lf.ok else (RED if lf.found else MUTED)
         self.canvas.itemconfigure(self.border, outline=colour)
-        p = lf.progress
-        self.canvas.coords(self.bar, 0, self.h - 12, 0 if p is None else self.w * min(max(p, 0.0), 1.0), self.h)
+        self.set_progress(lf.progress)
+
+    def set_progress(self, progress: Optional[float], seconds: Optional[float] = None) -> None:
+        """Show the progress ring (0..1) in the top-right corner; None hides it."""
+        if seconds is not None:
+            self.ring._seconds = float(seconds)
+        if progress is None:
+            self.canvas.itemconfigure(self.ring_item, state="hidden")
+            return
+        self.ring.set_progress(progress)
+        self.canvas.itemconfigure(self.ring_item, state="normal")
+
+    def set_hint(self, text: str) -> None:
+        """The one coaching hint (top band); empty hides it."""
+        state = "normal" if text else "hidden"
+        self.canvas.itemconfigure(self.hint, text=text, state=state)
+        self.canvas.itemconfigure(self.hint_bg, state=state)
+        if text:
+            box = self.canvas.bbox(self.hint)
+            if box:
+                self.canvas.coords(self.hint_bg, 10, 10, self.w - 10, box[3] + 10)
+
+    def set_guide(self, state: str) -> None:
+        """Face-oval guide: "hidden", "idle" (grey), "good" (green) or "bad" (yellow)."""
+        if state == "hidden":
+            self.canvas.itemconfigure(self.guide, state="hidden")
+            return
+        colour = {"good": GREEN, "bad": YELLOW}.get(state, MUTED)
+        self.canvas.itemconfigure(self.guide, state="normal", outline=colour, dash=() if state == "good" else (10, 8))
 
     def set_text(self, text: str, colour: str = FG) -> None:
         self.canvas.itemconfigure(self.text, text=text, fill=colour)

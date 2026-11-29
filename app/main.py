@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import gc
 import sys
+import time
 import tkinter as tk
 from pathlib import Path
 from tkinter import messagebox
@@ -47,7 +48,8 @@ from app.tts import SilentSpeaker, Speaker  # noqa: E402
 from app.ui.theme import (  # noqa: E402
     BG, BUTTON_COLOURS, DARK, FG, MUTED, RED, SECONDARY, UI_FONT, YELLOW, base_size,
 )
-from app.ui.widgets import HelperBand, InstructionBanner, LiveView, StepBar, Toast  # noqa: E402
+from app.ui.coaching import coaching_hint  # noqa: E402
+from app.ui.widgets import Countdown, HelperBand, InstructionBanner, LiveView, StepBar, Toast  # noqa: E402
 from app.worker import BaseWorker, DemoWorker, LiveFrame, LiveWorker  # noqa: E402
 
 #: The six flow steps of the top bar: icon and translation key each (docs/UI_PLAN.md "Components").
@@ -63,8 +65,9 @@ class NayanApp:
 
     def __init__(self, root: tk.Tk, worker: BaseWorker, speaker, *, camera_index: int = 0,
                  out_dir: Optional[str] = None, size: Optional[tuple] = None, fullscreen: bool = True,
-                 voice_stop: bool = True, demo_source: str = "") -> None:
+                 voice_stop: bool = True, demo_source: str = "", countdown_ms: int = 1000) -> None:
         self.root = root
+        self.countdown_ms = int(countdown_ms)   # one step of the 3-2-1 countdown (tests use a few ms)
         self.worker = worker
         self.speaker = speaker
         self.camera_index = camera_index
@@ -251,8 +254,10 @@ class NayanApp:
             self.speaker.say(self.current_say)
 
     def actions(self, primary: Optional[tuple] = None, back: Optional[Callable] = None,
-                extras: tuple = ()) -> None:
-        """Bottom bar: back (left), extras (middle), primary (right). primary = (text, cmd, kind, icon)."""
+                extras: tuple = (), wide: bool = False) -> None:
+        """Bottom bar: back (left), extras (middle), primary (right). primary = (text, cmd, kind, icon).
+
+        ``wide`` makes the primary button fill the bar and at least 20 % of the screen height (STOP)."""
         for w in self.bottom.winfo_children():
             w.destroy()
         self.back_cmd = back
@@ -261,19 +266,58 @@ class NayanApp:
         if primary is not None:
             text, cmd, kind, icon = (tuple(primary) + ("primary", ""))[:4]
             self.primary_cmd = cmd
-            self.button(self.bottom, " " + text, cmd, kind, icon, scale=1.45).pack(side="right")
+            if wide:
+                b = self.button(self.bottom, " " + text, cmd, kind, icon, scale=2.4, icon_size=int(self.base * 3.2))
+                b.configure(pady=max(int(self.base * 0.45), int((self.H * 0.20 - self.base * 3.4) / 2)))
+                b.pack(side="right", fill="x", expand=True, padx=(int(self.base * 0.6), 0))
+            else:
+                self.button(self.bottom, " " + text, cmd, kind, icon, scale=1.45).pack(side="right")
         else:
             self.primary_cmd = None
         for text, cmd, icon in extras:
             self.button(self.bottom, " " + text, cmd, "secondary", icon).pack(side="right", padx=int(self.base * 0.6))
 
-    def live_view(self, parent, width_frac: float, height_frac: float) -> LiveView:
+    def live_view(self, parent, width_frac: float, height_frac: float, coach: bool = False,
+                  target_cm: Optional[tuple] = None) -> LiveView:
+        """Camera view sized to fit; ``coach`` adds the face guide and one plain hint at a time,
+        ``target_cm`` = (nearest, farthest) distance the hints steer towards."""
         avail_h = self.H * height_frac
         w = min(self.W * width_frac, avail_h * 16 / 9)
-        lv = LiveView(parent, w, w * 9 / 16, self.font(3.2, True, UI_FONT), self.font(1.0, True))
+        lv = LiveView(parent, w, w * 9 / 16, self.font(3.2, True, UI_FONT), self.font(1.0, True),
+                      font_hint=self.font(1.1, True), font_ring=self.font(1.4, True, UI_FONT))
+        lv.coach, lv.target_cm = coach, target_cm
+        if coach:
+            lv.set_guide("idle")
         self.live = lv
         self._last_seq = -1
         return lv
+
+    def countdown(self, then: Callable[[], None]) -> None:
+        """Spoken 3-2-1 over the live view, then ``then()``. Leaving the screen cancels it."""
+        if self.live is None or self.countdown_ms <= 0:
+            then()
+            return
+        cd = Countdown(self.live.canvas, font=self.font(4.0, True, UI_FONT), step_ms=self.countdown_ms)
+        cd.start(then, lambda n: self.speaker.say(self.t(f"count_{n}")))
+
+    def auto_advance(self, ms: int, fn: Callable[[], None]) -> None:
+        """Call ``fn`` after ``ms`` unless the screen changes, showing a shrinking bar so it is no surprise."""
+        bar = tk.Canvas(self.content, height=max(6, self.base // 4), bg=BG, highlightthickness=0)
+        bar.pack(side="bottom", fill="x", padx=int(self.W * 0.2), pady=int(self.base * 0.4))
+        fill = bar.create_rectangle(0, 0, 0, 0, fill=YELLOW, outline="")
+        start, token = time.monotonic(), self._screen
+
+        def tick():
+            if token != self._screen or not bar.winfo_exists():
+                return
+            frac = (time.monotonic() - start) * 1000.0 / ms
+            if frac >= 1.0:
+                fn()
+                return
+            bar.coords(fill, 0, 0, bar.winfo_width() * (1.0 - frac), bar.winfo_height())
+            self.root.after(40, tick)
+
+        tick()
 
     def run_job(self, name: str, callback: Callable, *args) -> None:
         """Run a worker job; ``callback(ok, value)`` runs on this thread unless the screen changed."""
@@ -320,6 +364,10 @@ class NayanApp:
             if lf is not None and self.live is not None and lf.seq != self._last_seq:
                 self._last_seq = lf.seq
                 self.live.show(lf)
+                if self.live.coach:
+                    key = coaching_hint(lf, self.live.target_cm)
+                    self.live.set_hint(self.t(key) if key else "")
+                    self.live.set_guide("good" if key is None else "bad")
                 if self.on_live is not None:
                     self.on_live(lf)
             while True:

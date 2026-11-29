@@ -104,6 +104,17 @@
     "disclaimer": "Pre-consultation profile. Not a prescription.",
     "saved_to": "Saved: {path}",
     "demo_badge": "DEMO",
+    "hint_face": "Show your face to the camera",
+    "hint_light": "More light on your face, please",
+    "hint_turn": "Turn your head to face the camera",
+    "hint_center": "Move into the middle of the picture",
+    "hint_back": "Move back a little",
+    "hint_closer": "Come a little closer",
+    "hint_eyes": "Keep your eyes open",
+    "hint_still": "Hold still",
+    "count_3": "Three",
+    "count_2": "Two",
+    "count_1": "One",
     "distance_cm": "{cm} cm"
   }
 }

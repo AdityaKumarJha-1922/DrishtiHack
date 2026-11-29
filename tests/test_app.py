@@ -211,6 +211,43 @@ def test_ui_components_build(tk_root):
         top.destroy()
 
 
+# ---------------------------------------------------------------- live-view coaching (G1)
+
+def test_coaching_hint_priorities():
+    from app.ui.coaching import HINT_KEYS, coaching_hint
+    from app.worker import LiveFrame
+
+    centred = (540.0, 150.0, 740.0, 450.0)                   # face box in a 1280x720 frame
+    ok = LiveFrame(found=True, ok=True, reason="ok", face_box=centred, brightness=130, distance_cm=50)
+    assert coaching_hint(ok, (35, 75)) is None
+    assert coaching_hint(LiveFrame(found=False)) == "hint_face"
+    dark = LiveFrame(found=True, ok=True, reason="ok", face_box=centred, brightness=30)
+    assert coaching_hint(dark) == "hint_light"
+    turned = LiveFrame(found=True, reason="head_yaw", face_box=centred, brightness=130)
+    assert coaching_hint(turned) == "hint_turn"
+    corner = LiveFrame(found=True, ok=True, reason="ok", face_box=(0.0, 0.0, 200.0, 300.0), brightness=130)
+    assert coaching_hint(corner) == "hint_center"
+    near = LiveFrame(found=True, ok=True, reason="ok", face_box=centred, brightness=130, distance_cm=25)
+    far = LiveFrame(found=True, ok=True, reason="ok", face_box=centred, brightness=130, distance_cm=90)
+    assert coaching_hint(near, (35, 75)) == "hint_back" and coaching_hint(far, (35, 75)) == "hint_closer"
+    assert coaching_hint(near) is None                       # no target: any distance is fine
+    assert coaching_hint(LiveFrame(found=True, reason="blink", face_box=centred, brightness=130)) == "hint_eyes"
+    assert coaching_hint(LiveFrame(found=True, reason="blur", face_box=centred, brightness=130)) == "hint_still"
+    en = i18n.load_language(i18n.LANG_DIR / "en.json")
+    assert all(k in en.strings for k in HINT_KEYS)
+
+
+def test_face_box_and_brightness():
+    import numpy as np
+
+    from app.worker import face_box_and_brightness
+
+    frame = np.zeros((720, 1280, 3), np.uint8)
+    frame[100:300, 200:400] = 200
+    box, level = face_box_and_brightness(frame, np.array([[200.0, 100.0], [399.0, 299.0]]))
+    assert box == (200.0, 100.0, 399.0, 299.0) and level == pytest.approx(200, abs=1)
+
+
 # ---------------------------------------------------------------- full demo flow
 
 @pytest.fixture(scope="module")
