@@ -592,3 +592,10 @@ The camera screen offers **Run demo** when the camera fails, so a live presentat
 - **Tests:** the Mac code paths are unit-tested on Windows (say-listing parsing and voice choice, per-platform font, bitmap-strike emoji path).
 - **Not run on macOS:** AVFoundation camera access and resolution, camera/microphone permission prompts, Tk rendering of Devanagari with Kohinoor, Apple Color Emoji through Pillow, sounddevice playback.
 - **Focus card:** `tools/make_focus_card.py` still needs the Windows fonts; Mac users print the committed PDF.
+
+## 29. App code layout and UI plan
+
+- `app/main.py` is the app shell (window chrome, screen plumbing, polling, keys) and forwards navigation methods to the screens.
+- The screens live in `app/screens/` (one module per step), the design tokens in `app/ui/theme.py`, the widgets in `app/ui/widgets.py`, and paths and behaviour constants in `app/config.py`.
+- `tools/ui_snapshots.py` screenshots every screen (demo mode, all languages, 1366×768 and 1920×1080) into `data/ui_snapshots/`.
+- `docs/UI_PLAN.md` holds the UI audit, design tokens, components, screen wireframes, and the task split for the UI work.
