@@ -16,3 +16,5 @@ FAR_START_MAX_CM = 55.0
 #: The A4 sheet is accepted when this many consecutive detections agree within this spread.
 A4_STABLE_FRAMES = 20
 A4_STABLE_SPREAD = 0.015
+#: Result screen returns to the language screen after this long without a touch or key (kiosk use).
+IDLE_RESET_S = 180.0

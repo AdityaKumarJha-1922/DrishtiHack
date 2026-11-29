@@ -130,6 +130,16 @@
     "ref_glasses": "चश्मा उतारें",
     "ref_level": "कैमरा आँखों की ऊँचाई पर",
     "ref_look": "कैमरे की ओर देखें",
+    "helper_title": "सहायक की सेटिंग",
+    "helper_hint": "मरीज़ के लिए नहीं। खोलने के लिए: नाम को 2 सेकंड दबाए रखें, या F2 दबाएँ।",
+    "helper_text_size": "अक्षरों का आकार",
+    "helper_camera": "कैमरा",
+    "helper_not_calibrated": "सेट नहीं है",
+    "helper_recalibrate": "फिर से सेट करें",
+    "helper_voice": "आवाज़",
+    "helper_voice_test": "आवाज़ जाँचें",
+    "helper_output": "सहेजने की जगह",
+    "helper_close": "बंद करें",
     "distance_cm": "{cm} सेमी"
   }
 }

@@ -379,3 +379,44 @@ def test_stop_button_ends_demo_trial_early(tk_root, tmp_path):
         assert t.outcome == "stop" and t.signal == "key" and 440 <= t.distance_mm <= 485
     finally:
         app.quit(confirm=False)
+
+
+def test_helper_panel_text_size_and_idle_reset(tk_root, tmp_path):
+    """G6: F2 opens the helper panel, SPACE does not reach the screen behind it, A+ rebuilds the same
+    screen bigger, and the result screen returns to the start after the idle time."""
+    from app.main import NayanApp
+    from app.screens import helper
+    from app.worker import DemoWorker
+
+    worker = DemoWorker(Session.load(str(DEMO)), speed=25).start()
+    app = NayanApp(tk_root, worker, SilentSpeaker(), out_dir=str(tmp_path), size=(1280, 800), fullscreen=False,
+                   countdown_ms=10)
+    try:
+        app.choose_language(app.english)
+        app.show_tasks()
+        base = app.base
+        app.root.event_generate("<F2>")
+        tk_root.update()
+        app.open_helper()                                   # (event delivery needs focus; call directly too)
+        assert app.helper_panel is not None
+        pressed = []
+        app.primary_cmd = lambda: pressed.append(1)
+        app._key_primary()
+        assert pressed == []                                # SPACE blocked while the panel is open
+        helper.set_text_scale(app, +1)
+        assert app.text_scale == 1.15 and app.base > base and app.screen_name == "tasks"
+        assert app.helper_panel is not None                 # reopened after the rebuild
+        app.close_helper()
+        assert app.helper_panel is None
+
+        app.show_task_intro("reading")
+        app.primary_cmd()
+        pump(tk_root, lambda: app.screen_name == "capture_ok")
+        app.idle_reset_s = 0.3
+        app.show_focus("near")
+        app.show_card()
+        pump(tk_root, lambda: app.screen_name == "card", timeout=60)
+        pump(tk_root, lambda: app.screen_name == "language", timeout=5)
+        assert app.tasks == {}
+    finally:
+        app.quit(confirm=False)

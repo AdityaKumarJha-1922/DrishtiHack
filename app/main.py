@@ -40,10 +40,10 @@ from core.camera import default_data_dir  # noqa: E402
 from core.capture import Session, TaskResult  # noqa: E402
 from core.focus_tests import CombinedStopSignal, KeyStopSignal, PointTrial, VoskStopSignal  # noqa: E402
 
-from app.config import DEMO_SESSION  # noqa: E402,F401  (re-exported for tools)
+from app.config import DEMO_SESSION, IDLE_RESET_S  # noqa: E402,F401  (DEMO_SESSION re-exported for tools)
 from app.i18n import REFERENCE_CODE, Language, Translator, available_languages  # noqa: E402
 from app.icons import ICON, emoji_image  # noqa: E402
-from app.screens import camera, focus, language, reference, result, tasks  # noqa: E402
+from app.screens import camera, focus, helper, language, reference, result, tasks  # noqa: E402
 from app.tts import SilentSpeaker, Speaker  # noqa: E402
 from app.ui.theme import (  # noqa: E402
     BG, BUTTON_COLOURS, DARK, FG, MUTED, RED, SECONDARY, UI_FONT, YELLOW, base_size,
@@ -100,11 +100,17 @@ class NayanApp:
         self._images: list = []
         self._timers: Dict[str, str] = {}
         self.screen_name = ""
+        self.helper_panel = None            # G6 overlay while open
+        self.text_scale = 1.0               # helper panel A- / A+
+        self.idle_reset_s = IDLE_RESET_S    # result screen -> language after this long without input
+        self._last_input = time.monotonic()
+        self._redraw: Optional[tuple] = None   # (screen function, args) of the current screen
 
         if size is None:
             size = (root.winfo_screenwidth(), root.winfo_screenheight())
         self.W, self.H = size
         self.base = base_size(self.H)
+        self._base0 = self.base
         root.configure(bg=BG)
         root.title("Nayan Mitra")
         if fullscreen:
@@ -178,8 +184,11 @@ class NayanApp:
         self.stepbar = StepBar(self.mid, size=int(self.base * 1.6), font=self.font(0.8),
                                font_current=self.font(0.8, True))
         self.stepbar.pack(expand=True, anchor="center")
-        self.status_lbl = tk.Label(self.root, bg=BG, fg=MUTED)
-        self.status_lbl.pack(side="top", fill="x")
+        self.status_lbl = tk.Label(self.root, bg=BG, fg=MUTED)   # voice status: shown in the helper panel only
+        self._hold = None
+        for w in (self.title_lbl, self.left):
+            w.bind("<ButtonPress-1>", self._title_press)
+            w.bind("<ButtonRelease-1>", self._title_release)
         self.bottom = tk.Frame(self.root, bg=BG)
         self.bottom.pack(side="bottom", fill="x", padx=int(self.base * 0.8), pady=int(self.base * 0.6))
         self.content = tk.Frame(self.root, bg=BG)
@@ -205,6 +214,9 @@ class NayanApp:
         r.bind("<Escape>", lambda e: self.back_cmd and self.back_cmd())
         r.bind("<KeyPress-r>", lambda e: self.repeat())
         r.bind("<F11>", lambda e: r.attributes("-fullscreen", not r.attributes("-fullscreen")))
+        r.bind("<F2>", lambda e: self.open_helper())
+        r.bind_all("<Any-KeyPress>", self._touched, add="+")
+        r.bind_all("<Any-ButtonPress>", self._touched, add="+")
         r.bind("<Control-q>", lambda e: self.quit())
         if sys.platform == "darwin":  # Mac conventions: Cmd+Q quits, Ctrl+Cmd+F toggles full screen
             r.bind("<Command-q>", lambda e: self.quit())
@@ -216,8 +228,41 @@ class NayanApp:
         self._timers["gc"] = self.root.after(2000, self._gc_tick)
 
     def _key_primary(self) -> None:
-        if self.primary_cmd is not None:
+        if self.primary_cmd is not None and self.helper_panel is None:
             self.primary_cmd()
+
+    def _touched(self, event=None) -> None:
+        self._last_input = time.monotonic()
+
+    def _title_press(self, event=None) -> None:
+        self._hold = self.root.after(2000, self.open_helper)
+
+    def _title_release(self, event=None) -> None:
+        if self._hold is not None:
+            self.root.after_cancel(self._hold)
+            self._hold = None
+
+    # -- helper panel, text size, redraw (G6) -----------------------------------
+    def open_helper(self) -> None: helper.open_helper(self)
+    def close_helper(self) -> None: helper.close_helper(self)
+
+    def rebuild_ui(self) -> None:
+        """Rebuild the window at the current text scale and show the current screen again."""
+        self.base = max(12, round(self._base0 * self.text_scale))
+        for w in self.root.winfo_children():
+            if not isinstance(w, tk.Toplevel):
+                w.destroy()
+        self._build_chrome()
+        if self._redraw is not None and not self.worker.busy:
+            fn, args = self._redraw
+            fn(self, *args)
+        else:
+            self.show_language()
+
+    def _nav(self, fn, *args) -> None:
+        """Show a screen and remember how, so it can be redrawn (text size change)."""
+        self._redraw = (fn, args)
+        fn(self, *args)
 
     # -- screen plumbing (used by app/screens) ---------------------------------
     @property
@@ -229,6 +274,7 @@ class NayanApp:
         """Clear the content and bottom bar, set the step, show title/body, speak ``say or body``."""
         self._screen += 1
         self.screen_name = name
+        self._last_input = time.monotonic()   # idle time counts from the screen change or the last input
         for w in self.content.winfo_children():
             w.destroy()
         for w in self.bottom.winfo_children():
@@ -355,6 +401,9 @@ class NayanApp:
 
     def _poll(self) -> None:
         try:
+            if (self.screen_name == "card" and self.helper_panel is None
+                    and time.monotonic() - self._last_input > self.idle_reset_s):
+                self.next_person()
             if self.screen_name != "language" and not self.speaker.pending:
                 status = "" if self.speaker.speaks else self.t("voice_missing", language=self.lang.name)
                 if status != self.voice_status:
@@ -382,39 +431,39 @@ class NayanApp:
             self._timers["poll"] = self.root.after(15, self._poll)
 
     # -- navigation: forwarded to app/screens (keep these names: tests and tools use them)
-    def show_language(self) -> None: language.show_language(self)
+    def show_language(self) -> None: self._nav(language.show_language)
     def choose_language(self, lang: Language) -> None: language.choose_language(self, lang)
 
     def show_camera(self) -> None: camera.show_camera(self)
     def restart_camera(self) -> None: camera.restart_camera(self)
     def start_demo(self) -> None: camera.start_demo(self)
-    def show_a4_distance(self) -> None: camera.show_a4_distance(self)
+    def show_a4_distance(self) -> None: self._nav(camera.show_a4_distance)
     def show_a4(self, cm: int) -> None: camera.show_a4(self, cm)
     def manual_a4(self, cm: int) -> None: camera.manual_a4(self, cm)
     def accept_a4(self, px: float, cm: int, method: str) -> None: camera.accept_a4(self, px, cm, method)
 
-    def show_zero(self) -> None: reference.show_zero(self)
+    def show_zero(self) -> None: self._nav(reference.show_zero)
     def start_zero(self) -> None: reference.start_zero(self)
     def done_zero(self, ok: bool, value) -> None: reference.done_zero(self, ok, value)
 
     def task_ids(self) -> List[str]: return tasks.task_ids(self)
     def task_label(self, task_id: str) -> str: return tasks.task_label(self, task_id)
-    def show_tasks(self) -> None: tasks.show_tasks(self)
+    def show_tasks(self) -> None: self._nav(tasks.show_tasks)
     def finish_tasks(self) -> None: tasks.finish_tasks(self)
-    def show_task_intro(self, task_id: str) -> None: tasks.show_task_intro(self, task_id)
+    def show_task_intro(self, task_id: str) -> None: self._nav(tasks.show_task_intro, task_id)
     def start_capture(self, task_id: str) -> None: tasks.start_capture(self, task_id)
     def done_capture(self, task_id: str, ok: bool, value) -> None: tasks.done_capture(self, task_id, ok, value)
     def failure_reason(self, value) -> str: return tasks.failure_reason(self, value)
 
     def ensure_voice_stop(self) -> None: focus.ensure_voice_stop(self)
     def stop_signal(self) -> CombinedStopSignal: return focus.stop_signal(self)
-    def show_focus(self, kind: str) -> None: focus.show_focus(self, kind)
+    def show_focus(self, kind: str) -> None: self._nav(focus.show_focus, kind)
     def start_trial(self, kind: str) -> None: focus.start_trial(self, kind)
     def done_trial(self, kind: str, ok: bool, value) -> None: focus.done_trial(self, kind, ok, value)
 
     def show_card(self) -> None: result.show_card(self)
     def build_outputs(self) -> Dict[str, str]: return result.build_outputs(self)
-    def display_card(self, box: dict) -> None: result.display_card(self, box)
+    def display_card(self, box: dict) -> None: self._nav(result.display_card, box)
     def show_result_tab(self, name: str) -> None: result.show_result_tab(self, name)
     def full_card(self, path: str) -> None: result.full_card(self, path)
     def next_person(self) -> None: result.next_person(self)
@@ -427,6 +476,11 @@ class NayanApp:
             self.voice_stop.close()
         self.worker.stop()
         self.speaker.close()
+        for seq in ("<Any-KeyPress>", "<Any-ButtonPress>"):   # app-wide input watchers (idle reset)
+            try:
+                self.root.unbind_all(seq)
+            except tk.TclError:
+                pass
         for timer in self._timers.values():   # no "invalid command name" errors after destroy
             try:
                 self.root.after_cancel(timer)

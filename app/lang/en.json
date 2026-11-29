@@ -130,6 +130,16 @@
     "ref_glasses": "Glasses off",
     "ref_level": "Camera at eye level",
     "ref_look": "Look at the camera",
+    "helper_title": "Helper settings",
+    "helper_hint": "Not for the patient. Open: hold the title for 2 seconds, or press F2.",
+    "helper_text_size": "Text size",
+    "helper_camera": "Camera",
+    "helper_not_calibrated": "not set up",
+    "helper_recalibrate": "Set up again",
+    "helper_voice": "Voice",
+    "helper_voice_test": "Test voice",
+    "helper_output": "Saved to",
+    "helper_close": "Close",
     "distance_cm": "{cm} cm"
   }
 }
