@@ -300,9 +300,7 @@ def test_demo_flow_end_to_end(tk_root, tmp_path, lang_code):
         assert app.screen_name == "language"
         assert app.stepbar._step == 0                       # G0: step bar marks Language as current
         app.choose_language(next(l for l in app.languages if l.code == lang_code))
-        assert app.screen_name == "camera_demo"
-        app.primary_cmd()                                   # Next
-        assert app.screen_name == "zero"
+        assert app.screen_name == "zero"                    # G5: demo / calibrated camera go straight to Look
         assert app.stepbar._step == 2                       # G0: Look
         app.primary_cmd()                                   # Start
         pump(tk_root, lambda: app.screen_name == "zero_ok")

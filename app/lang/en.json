@@ -126,6 +126,10 @@
     "result_far_gap": "{task}: this is farther than you see clearly. Glasses may help; the eye doctor will check.",
     "result_unknown": "{task}: the focus test was not done.",
     "qr_scan": "Scan with a phone",
+    "camera_not_ready": "The camera is not ready",
+    "ref_glasses": "Glasses off",
+    "ref_level": "Camera at eye level",
+    "ref_look": "Look at the camera",
     "distance_cm": "{cm} cm"
   }
 }

@@ -8,18 +8,24 @@ import numpy as np
 
 from app.config import A4_STABLE_FRAMES, A4_STABLE_SPREAD, DEMO_SESSION
 from app.icons import ICON
-from app.ui.theme import BG, GREEN, MUTED, RED, YELLOW
+from app.ui.theme import BG, GREEN, RED, YELLOW
 from app.worker import DemoWorker, LiveFrame, LiveWorker
 from core.camera import focal_from_a4, make_calibration, save_calibration
 from core.capture import Session
 
 
 def show_camera(app) -> None:
+    """Patient view of the camera step: a short wait, then straight on to the reference step.
+
+    The helper-only screens (A4 calibration) appear only when no calibration exists, or
+    from the helper panel. Technical details go into the blue helper band.
+    """
     w = app.worker
     if w.error:
-        f = app.new_screen("camera_error", 2, app.t("camera_error"), say=app.t("camera_error"))
-        tk.Label(f, image=app.photo(ICON["camera"], app.base * 5, "❌"), bg=BG).pack(pady=app.base)
-        app.label(f, w.error, 0.6, fg=MUTED).pack()
+        f = app.new_screen("camera_error", 2, app.t("camera_not_ready"), say=app.t("camera_error"))
+        app.helper_band(f, w.error).pack(fill="x", padx=app.base, pady=(0, app.base))
+        tk.Label(f, image=app.photo(ICON["camera"], app.base * 5, ICON["fail"]), bg=BG).pack(pady=app.base)
+        app.instruction(f, app.t("camera_error")).pack()
         extras = ((app.t("btn_demo"), app.start_demo, ICON["demo"]),) if DEMO_SESSION.is_file() else ()
         app.actions((app.t("btn_retry"), app.restart_camera, "primary", ICON["camera"]),
                     back=app.show_language, extras=extras)
@@ -27,21 +33,22 @@ def show_camera(app) -> None:
     if not w.ready:
         if app.screen_name != "camera_wait":
             f = app.new_screen("camera_wait", 2, app.t("starting_camera"))
-            tk.Label(f, image=app.photo(ICON["camera"], app.base * 5), bg=BG).pack(pady=app.base)
+            tk.Label(f, image=app.photo(ICON["camera"], app.base * 5), bg=BG).pack(expand=True)
             app.actions(back=app.show_language)
         app.later(250, app.show_camera)
         return
-    if w.demo:
-        f = app.new_screen("camera_demo", 2, app.t("calib_title"), app.t("calib_demo"))
-        tk.Label(f, image=app.photo(ICON["camera"], app.base * 5, "✅"), bg=BG).pack(pady=app.base)
-        app.actions((app.t("btn_next"), app.show_zero, "primary", ICON["next"]), back=app.show_language)
-    elif w.cam is not None:
-        f = app.new_screen("camera_have", 2, app.t("calib_title"), app.t("calib_have"), app.t("calib_have_say"))
-        tk.Label(f, image=app.photo(ICON["camera"], app.base * 5, "✅"), bg=BG).pack(pady=app.base)
-        app.actions((app.t("calib_use"), app.show_zero, "primary", ICON["ok"]), back=app.show_language,
-                    extras=((app.t("calib_redo"), app.show_a4_distance, ICON["sheet"]),))
+    if w.demo or w.cam is not None:
+        app.show_zero()
     else:
         app.show_a4_distance()
+
+
+def _helper_screen(app, name: str, body: str, say: str = ""):
+    """A helper-only screen: blue band on top, then the title and the instruction."""
+    f = app.new_screen(name, 2, app.t("calib_title"), say=say or body)
+    app.helper_band(f).pack(fill="x", padx=app.base, pady=(0, int(app.base * 0.4)))
+    app.instruction(f, body).pack(pady=(0, int(app.base * 0.4)))
+    return f
 
 
 def restart_camera(app) -> None:
@@ -59,7 +66,7 @@ def start_demo(app) -> None:
 
 
 def show_a4_distance(app) -> None:
-    f = app.new_screen("a4_distance", 2, app.t("calib_title"), app.t("calib_distance_q"))
+    f = _helper_screen(app, "a4_distance", app.t("calib_distance_q"))
     tk.Label(f, image=app.photo(ICON["sheet"], app.base * 4), bg=BG).pack(pady=app.base)
     row = tk.Frame(f, bg=BG)
     row.pack(pady=app.base)
@@ -71,8 +78,8 @@ def show_a4_distance(app) -> None:
 
 def show_a4(app, cm: int) -> None:
     app.worker.mode = "a4"
-    f = app.new_screen("a4", 2, app.t("calib_title"), app.t("calib_body", cm=cm), app.t("calib_say", cm=cm))
-    lv = app.live_view(f, 0.8, 0.55)
+    f = _helper_screen(app, "a4", app.t("calib_body", cm=cm), app.t("calib_say", cm=cm))
+    lv = app.live_view(f, 0.8, 0.5)
     lv.canvas.pack()
     hist: List[float] = []
 
@@ -113,7 +120,7 @@ def manual_a4(app, cm: int) -> None:
     lv.show(frozen)
     lv.show_quad(None, frozen.size)
     lv.set_text(app.t("calib_manual_body"), YELLOW)
-    app.body_lbl.configure(text=app.t("calib_manual_body"))
+    app.toast(app.t("calib_manual_body"), "ok", ms=4000)
     app.prompt(app.t("calib_manual_body"))
     pts: List[tuple] = []
 
@@ -141,7 +148,7 @@ def accept_a4(app, px: float, cm: int, method: str) -> None:
     app.worker.cam = cam
     app.worker.mode = "preview"
     f = app.new_screen("a4_ok", 2, app.t("calib_ok"))
-    tk.Label(f, image=app.photo(ICON["ok"], app.base * 5), bg=BG).pack(pady=app.base)
-    app.label(f, f"f = {cam.f_px:.0f} px  ({px:.0f} px @ {cm} cm)", 0.7, fg=MUTED).pack()
+    app.helper_band(f, f"f = {cam.f_px:.0f} px  ({px:.0f} px @ {cm} cm)").pack(fill="x", padx=app.base)
+    tk.Label(f, image=app.photo(ICON["ok"], app.base * 5), bg=BG).pack(expand=True)
     app.actions((app.t("btn_next"), app.show_zero, "primary", ICON["next"]), back=app.show_a4_distance)
-    app.later(1800, app.show_zero)
+    app.auto_advance(1800, app.show_zero)
