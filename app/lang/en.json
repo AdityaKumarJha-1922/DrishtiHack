@@ -3,7 +3,8 @@
   "name": "English",
   "order": 2,
   "font": "Segoe UI",
-  "tts": {"windows_languages": ["4009", "409", "809"], "espeak_voice": "en", "rate": -1},
+  "font_macos": "Helvetica Neue",
+  "tts": {"windows_languages": ["4009", "409", "809"], "mac_locales": ["en_IN", "en_GB", "en_US"], "espeak_voice": "en", "rate": -1},
   "strings": {
     "app_title": "Nayan Mitra",
     "lang_title": "Choose your language",

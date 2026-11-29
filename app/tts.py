@@ -10,8 +10,11 @@ see app/i18n.py, key "tts"):
    the newer "OneCore" voices are searched, matched by language id.
    On the project laptop: English (India) Ravi/Heera, English (US)
    David/Zira/Mark - no Hindi Windows voice.
-3. espeak-ng command line (``espeak-ng -v hi``), if installed.
-4. Silent: prompts are only shown on screen (the app works the same).
+3. macOS ``say`` (built into macOS), voice picked by locale from
+   ``mac_locales`` (e.g. en_IN, hi_IN); more voices can be added in System
+   Settings > Accessibility > Spoken Content > System Voice > Manage Voices.
+4. espeak-ng command line (``espeak-ng -v hi``), if installed.
+5. Silent: prompts are only shown on screen (the app works the same).
 
 All speech runs on one background thread; a new prompt interrupts the
 previous one. Piper voices can be loaded and warmed up ahead of time with
@@ -23,8 +26,10 @@ from __future__ import annotations
 
 import os
 import queue
+import re
 import shutil
 import subprocess
+import sys
 import threading
 from collections import OrderedDict
 from dataclasses import dataclass
@@ -67,6 +72,39 @@ def find_espeak() -> Optional[str]:
         if cand and os.path.isfile(cand):
             return cand
     return None
+
+
+_SAY_LINE = re.compile(r"^(?P<name>.+?)\s+(?P<locale>[a-z]{2,3}_[A-Za-z0-9]{2,4})\s+#")
+
+
+def parse_say_voices(listing: str) -> List[Tuple[str, str]]:
+    """Parse the output of ``say -v ?`` into (voice name, locale) pairs."""
+    out = []
+    for line in listing.splitlines():
+        m = _SAY_LINE.match(line.strip())
+        if m:
+            out.append((m.group("name").strip(), m.group("locale")))
+    return out
+
+
+def pick_mac_voice(voices: Sequence[Tuple[str, str]], locales: Iterable[str]) -> Optional[str]:
+    """First voice whose locale is wanted, in the order wanted (case-insensitive)."""
+    for loc in [l.lower() for l in locales]:
+        for name, vloc in voices:
+            if vloc.lower() == loc:
+                return name
+    return None
+
+
+def mac_voices() -> List[Tuple[str, str]]:
+    """Installed macOS voices (empty list on other systems)."""
+    if sys.platform != "darwin" or not shutil.which("say"):
+        return []
+    try:
+        listing = subprocess.run(["say", "-v", "?"], capture_output=True, text=True, timeout=10).stdout
+    except Exception:
+        return []
+    return parse_say_voices(listing)
 
 
 def piper_model_path(voice: str, piper_dir: Path = PIPER_DIR) -> Optional[Path]:
@@ -221,6 +259,8 @@ class Speaker:
             except Exception:
                 sapi = None
         espeak_voice = ""
+        mac_list = mac_voices()
+        mac_voice, mac_rate = "", None
         while True:
             msg = self._q.get()
             kind = msg[0]
@@ -239,6 +279,10 @@ class Speaker:
                         sapi.Voice = v.token
                         sapi.Rate = int(cfg.get("rate", 0))
                         self.backend, self.voice_name = "windows", v.name
+                    elif pick_mac_voice(mac_list, cfg.get("mac_locales", [])):
+                        mac_voice = pick_mac_voice(mac_list, cfg.get("mac_locales", []))
+                        mac_rate = cfg.get("mac_rate")
+                        self.backend, self.voice_name = "macsay", f"macOS {mac_voice}"
                     elif self._espeak and cfg.get("espeak_voice"):
                         self.backend, self.voice_name = "espeak", f"espeak-ng {cfg['espeak_voice']}"
                         espeak_voice = cfg["espeak_voice"]
@@ -259,6 +303,10 @@ class Speaker:
                             sd.play(out[0], out[1])
                     elif self.backend == "windows":
                         sapi.Speak(msg[1], SVSF_ASYNC | SVSF_PURGE)
+                    elif self.backend == "macsay":
+                        self._kill_espeak()
+                        cmd = ["say", "-v", mac_voice] + (["-r", str(int(mac_rate))] if mac_rate else []) + [msg[1]]
+                        self._proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                     elif self.backend == "espeak":
                         self._kill_espeak()
                         self._proc = subprocess.Popen(

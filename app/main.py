@@ -6,7 +6,7 @@ Flow:  language -> camera setup (A4) -> zero reference -> task loop
 Every step is a big button or a key; nothing needs typing:
     SPACE / ENTER  main button (STOP during a focus trial)
     ESC            back            R  repeat the spoken prompt
-    F11            full screen     Ctrl+Q  quit
+    F11            full screen     Ctrl+Q  quit     (Mac: Ctrl+Cmd+F, Cmd+Q)
 
 Run:  .venv\\Scripts\\python.exe -m app            (live camera)
       .venv\\Scripts\\python.exe -m app --demo     (replay app/demo/demo_session.json)
@@ -51,6 +51,7 @@ DEMO_SESSION = ROOT / "app" / "demo" / "demo_session.json"
 # High-contrast palette: white on black, yellow main action, green/red states.
 BG, FG, MUTED, PANEL = "#000000", "#FFFFFF", "#C8C8C8", "#1E1E1E"
 YELLOW, GREEN, RED, BLUE = "#FFD400", "#00C853", "#FF3B30", "#4FC3F7"
+UI_FONT = "Helvetica Neue" if sys.platform == "darwin" else "Segoe UI"
 STEPS = 6
 FAR_START_MAX_CM = 55.0
 A4_STABLE_FRAMES = 20
@@ -234,7 +235,7 @@ class NayanApp:
         self.steps_lbl = tk.Label(self.top, bg=BG, fg=MUTED)
         self.steps_lbl.place(relx=0.5, rely=0.5, anchor="center")
         self.quit_btn = tk.Button(self.top, text="✕", command=self.quit, bg=BG, fg=MUTED, relief="flat", bd=0,
-                                  activebackground=RED, takefocus=0, font=("Segoe UI", -int(self.base * 0.9)))
+                                  activebackground=RED, takefocus=0, font=(UI_FONT, -int(self.base * 0.9)))
         self.quit_btn.pack(side="right")
         self._speaker_icon = ImageTk.PhotoImage(emoji_image(ICON["speaker"], int(self.base * 1.3)))
         self.repeat_btn = tk.Button(self.top, command=self.repeat, bg="#333333", fg=FG, relief="flat", bd=0,
@@ -255,7 +256,7 @@ class NayanApp:
             self.badge_lbl.configure(text=f" {self.t('demo_badge')} ", font=self.font(0.8, True))
             self.badge_lbl.pack(side="left", padx=int(self.base * 0.6))
         dots = "  ".join("●" if i < step else "○" for i in range(STEPS)) if step else ""
-        self.steps_lbl.configure(text=dots, font=("Segoe UI", -int(self.base * 0.9)))
+        self.steps_lbl.configure(text=dots, font=(UI_FONT, -int(self.base * 0.9)))
         self.repeat_btn.configure(text=" " + self.t("btn_repeat"), font=self.font(0.8, True))
         self.status_lbl.configure(text=self.voice_status, font=self.font(0.6))
 
@@ -267,6 +268,10 @@ class NayanApp:
         r.bind("<KeyPress-r>", lambda e: self.repeat())
         r.bind("<F11>", lambda e: r.attributes("-fullscreen", not r.attributes("-fullscreen")))
         r.bind("<Control-q>", lambda e: self.quit())
+        if sys.platform == "darwin":  # Mac conventions: Cmd+Q quits, Ctrl+Cmd+F toggles full screen
+            r.bind("<Command-q>", lambda e: self.quit())
+            r.bind("<Control-Command-f>", lambda e: r.attributes("-fullscreen", not r.attributes("-fullscreen")))
+            r.createcommand("tk::mac::Quit", self.quit)
 
     def _gc_tick(self) -> None:
         gc.collect()
@@ -324,7 +329,7 @@ class NayanApp:
     def live_view(self, parent, width_frac: float, height_frac: float) -> LiveView:
         avail_h = self.H * height_frac
         w = min(self.W * width_frac, avail_h * 16 / 9)
-        lv = LiveView(parent, w, w * 9 / 16, self.font(3.2, True, "Segoe UI"), self.font(1.0, True))
+        lv = LiveView(parent, w, w * 9 / 16, self.font(3.2, True, UI_FONT), self.font(1.0, True))
         self.live = lv
         self._last_seq = -1
         return lv

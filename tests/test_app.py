@@ -107,6 +107,48 @@ def test_hindi_piper_voice_speaks(monkeypatch):
     assert sr == 22050 and 0.2 < samples / sr < 3.0
 
 
+SAY_LISTING = """\
+Alex                en_US    # Most people recognize me by my voice.
+Lekha               hi_IN    # नमस्ते, मेरा नाम लेखा है।
+Rishi               en_IN    # Hello, my name is Rishi. I am an Indian-English voice.
+Eddy (English (UK)) en_GB    # Hello! My name is Eddy.
+"""
+
+
+def test_mac_say_voice_parsing_and_choice():
+    from app.tts import parse_say_voices, pick_mac_voice
+
+    voices = parse_say_voices(SAY_LISTING)
+    assert ("Lekha", "hi_IN") in voices and ("Eddy (English (UK))", "en_GB") in voices
+    en = i18n.load_language(i18n.LANG_DIR / "en.json")
+    hi = i18n.load_language(i18n.LANG_DIR / "hi.json")
+    assert pick_mac_voice(voices, en.tts["mac_locales"]) == "Rishi"         # en_IN preferred
+    assert pick_mac_voice(voices, hi.tts["mac_locales"]) == "Lekha"
+    assert pick_mac_voice(voices[:1], hi.tts["mac_locales"]) is None
+
+
+def test_language_font_per_platform(monkeypatch):
+    monkeypatch.setattr(i18n.sys, "platform", "darwin")
+    assert i18n.load_language(i18n.LANG_DIR / "hi.json").font == "Kohinoor Devanagari"
+    monkeypatch.setattr(i18n.sys, "platform", "win32")
+    assert i18n.load_language(i18n.LANG_DIR / "hi.json").font == "Nirmala UI"
+
+
+def test_emoji_bitmap_strike_path():
+    """The fixed-size path used for Apple/Noto colour emoji: draw big, crop, scale, centre."""
+    from PIL import Image
+
+    from app import icons
+
+    if not Path(icons.EMOJI_FONT).is_file():
+        pytest.skip("no colour emoji font on this machine")
+    img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+    icons._draw_emoji(img, "📖", 64, strikes=(160,))
+    x0, y0, x1, y1 = img.getbbox()
+    assert max(x1 - x0, y1 - y0) == pytest.approx(64 * 0.78, abs=2)
+    assert abs((x0 + x1) / 2 - 32) <= 2 and abs((y0 + y1) / 2 - 32) <= 2
+
+
 def test_emoji_icons_render():
     img = emoji_image("📖", 64, "✅")
     assert img.size == (64, 64) and img.getbbox() is not None

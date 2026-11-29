@@ -25,13 +25,16 @@ The output is a lens map with a zone per task, a one-page card, and a 160-charac
 
 ### Requirements
 
-- **Windows 10 or 11.** Tested on Windows 11.
-  - The measurement core and its tests are plain Python.
-  - The patient app, spoken prompts and focus card use Windows fonts (Nirmala UI, Segoe UI Emoji, Times New Roman) and Windows speech.
+- **One of these computers:**
+  - **Windows 10 or 11.** This is where the project was built and tested (Windows 11).
+  - **A Mac with Apple Silicon (M1 or later) on macOS 13 Ventura or newer.** Supported but **not yet tested on a real Mac**; see [macOS](#macos-apple-silicon) below.
+  - **Not Intel Macs:** the pinned MediaPipe 1.2.3 has no Intel-Mac build.
 - **Python 3.10** (64-bit). The pinned packages were tested with 3.10.10.
 - **A webcam that delivers at least 1280×720.** The app refuses lower resolutions.
 - **Helper props:** an A4 sheet and a tape measure for the one-time camera calibration, and a printer for the focus card.
 - **Internet only during setup.** After setup everything runs offline.
+
+The steps below are for **Windows**. Mac users: skip to [macOS (Apple Silicon)](#macos-apple-silicon).
 
 ### 1. Get the code and install
 
@@ -105,6 +108,91 @@ Flow: choose language (हिन्दी / English) → camera setup → look a
 
 Results go to `data/session_<time>.json` and `data/reports/` (lens map, card and SMS). `data/` is gitignored, so measurements of people never end up in git.
 
+### macOS (Apple Silicon)
+
+> **Not yet tested on a real Mac.** What *was* checked from Windows:
+> - every package resolves for Apple Silicon and Python 3.10;
+> - the Mac-specific code paths (emoji icons, `say` voices, fonts) pass unit tests.
+>
+> Please report what happens on your Mac (see [Reporting a bug](#reporting-a-bug)).
+
+#### 1. Python 3.10 with Tkinter
+
+Either:
+- the **python.org installer** for Python 3.10 (macOS 64-bit universal2), which includes Tkinter; or
+- Homebrew: `brew install python@3.10 python-tk@3.10`. Homebrew's Python needs the separate `python-tk` package for the app window.
+
+#### 2. Get the code and install
+
+Use **`requirements-macos.txt`**. It is the same as `requirements.txt` except `vosk==0.3.44`, the newest Vosk with a Mac build.
+
+```bash
+git clone https://github.com/AdityaKumarJha-1922/ZeissHack26.git
+cd ZeissHack26
+python3.10 -m venv .venv
+.venv/bin/python -m pip install --upgrade pip
+.venv/bin/python -m pip install -r requirements-macos.txt
+```
+
+#### 3. Optional voice models (same files as on Windows)
+
+```bash
+# Hindi voice for spoken prompts (Piper)
+mkdir -p models/piper
+base=https://huggingface.co/rhasspy/piper-voices/resolve/main/hi/hi_IN/priyamvada/medium
+curl -L -o models/piper/hi_IN-priyamvada-medium.onnx      "$base/hi_IN-priyamvada-medium.onnx"
+curl -L -o models/piper/hi_IN-priyamvada-medium.onnx.json "$base/hi_IN-priyamvada-medium.onnx.json"
+
+# Offline "stop" / "ruko" voice commands (Vosk)
+for pair in vosk-model-small-en-us-0.15:vosk-en vosk-model-small-hi-0.22:vosk-hi; do
+  zip=${pair%%:*}; dir=${pair##*:}
+  curl -L -o "$zip.zip" "https://alphacephei.com/vosk/models/$zip.zip"
+  unzip -q "$zip.zip" -d models && mv "models/$zip" "models/$dir" && rm "$zip.zip"
+done
+```
+
+#### 4. Allow the camera (and microphone)
+
+macOS asks once per app. The "app" is the program you start Python from: Terminal, iTerm or VS Code.
+
+- If no permission prompt appears and the camera stays black, open **System Settings → Privacy & Security → Camera** and switch that app on.
+- Do the same under **Microphone** if you use the "stop"/"ruko" voice commands.
+- Restart the terminal after changing either setting.
+
+#### 5. Check and run
+
+```bash
+.venv/bin/python -m pytest -q
+```
+```bash
+.venv/bin/python tools/check_camera.py
+```
+```bash
+.venv/bin/python -m app
+```
+```bash
+.venv/bin/python -m app --demo
+```
+
+The last two start the live-camera app and the camera-free synthetic replay.
+
+#### What is different on a Mac
+
+| | Windows | macOS |
+|---|---|---|
+| Install file | `requirements.txt` | `requirements-macos.txt` |
+| Run Python | `.venv\Scripts\python.exe` | `.venv/bin/python` |
+| English spoken prompts | Windows voice (e.g. Microsoft Ravi, English India) | macOS `say` voice, first found of en_IN (Rishi, Veena), en_GB, en_US |
+| Hindi spoken prompts | Piper (if downloaded) | Piper (if downloaded); otherwise the macOS Hindi voice **Lekha**, if installed |
+| Task pictures | Segoe UI Emoji | Apple Color Emoji |
+| Hindi font | Nirmala UI | Kohinoor Devanagari |
+| Full screen / quit | F11 / Ctrl+Q | Ctrl+Cmd+F / Cmd+Q |
+| Focus card | print `print/focus_card.pdf` | same PDF; `tools/make_focus_card.py` (regenerating it) needs Windows fonts |
+
+More macOS voices (e.g. Rishi, or Lekha for Hindi): **System Settings → Accessibility → Spoken Content → System Voice → Manage Voices**. After that, the app finds them by locale.
+
+The camera calibration is per camera and resolution, so do the A4 step once on the Mac. A Mac's built-in camera must deliver at least 1280×720; `check_camera.py` shows what it delivers.
+
 ### Other tools
 
 | Command | What it does |
@@ -117,7 +205,7 @@ Results go to `data/session_<time>.json` and `data/reports/` (lens map, card and
 | `python tools\make_focus_card.py` | Regenerates `print/focus_card.pdf` |
 | `python tools\make_demo_session.py` | Regenerates the synthetic demo session `app/demo/demo_session.json` |
 
-Run them with `.venv\Scripts\python.exe` from the repo folder. [DEMO.md](DEMO.md) has a 60-second demo script, a pre-demo checklist, and how to record a backup video.
+Run them from the repo folder with `.venv\Scripts\python.exe` on Windows, or `.venv/bin/python` (and `/` instead of `\` in paths) on a Mac. [DEMO.md](DEMO.md) has a 60-second demo script, a pre-demo checklist, and how to record a backup video.
 
 ### SMS format (for a remote optometrist)
 

@@ -3,7 +3,8 @@
   "name": "हिन्दी",
   "order": 1,
   "font": "Nirmala UI",
-  "tts": {"piper_voice": "hi_IN-priyamvada-medium", "piper_length_scale": 1.1, "windows_languages": ["439"], "espeak_voice": "hi", "rate": -1},
+  "font_macos": "Kohinoor Devanagari",
+  "tts": {"piper_voice": "hi_IN-priyamvada-medium", "piper_length_scale": 1.1, "windows_languages": ["439"], "mac_locales": ["hi_IN"], "espeak_voice": "hi", "rate": -1},
   "strings": {
     "app_title": "नयन मित्र",
     "lang_title": "अपनी भाषा चुनें",

@@ -1,7 +1,7 @@
 """Translations: one JSON file per language in app/lang/.
 
 Adding a language = adding a file ``app/lang/<code>.json`` with the same keys
-as ``en.json`` (missing keys fall back to English; ``tests/test_app_i18n.py``
+as ``en.json`` (missing keys fall back to English; ``tests/test_app.py``
 lists them). File layout::
 
     {
@@ -9,7 +9,9 @@ lists them). File layout::
       "name": "मराठी",                  # shown on the language button, in its own script
       "order": 3,                      # position on the language screen
       "font": "Nirmala UI",            # a Windows font that has the script
+      "font_macos": "Kohinoor Devanagari",  # optional: the font to use on macOS
       "tts": {"windows_languages": ["44e"],   # Windows voice language ids (hex LCID)
+              "mac_locales": ["mr_IN"],       # macOS `say` voices, by locale
               "espeak_voice": "mr",           # espeak-ng voice, fallback
               "rate": -1},                    # SAPI rate -10..10
       "strings": {"key": "text with {placeholders}", ...}
@@ -20,6 +22,7 @@ from __future__ import annotations
 import json
 import re
 import string
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -41,7 +44,8 @@ class Language:
 def load_language(path: Path) -> Language:
     with open(path, encoding="utf-8") as fh:
         d = json.load(fh)
-    return Language(code=d["code"], name=d["name"], font=d.get("font", "Segoe UI"),
+    font = d.get("font_macos") if sys.platform == "darwin" and d.get("font_macos") else d.get("font", "Segoe UI")
+    return Language(code=d["code"], name=d["name"], font=font,
                     order=int(d.get("order", 99)), tts=d.get("tts", {}), strings=d.get("strings", {}))
 
 

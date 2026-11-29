@@ -578,3 +578,17 @@ The camera screen offers **Run demo** when the camera fails, so a live presentat
 - **How text is drawn:** with HarfBuzz (`uharfbuzz==0.56.4`, in `requirements.txt`) and drawn as vector outlines, so Devanagari is correct and every size is exact in mm. A character a font cannot draw raises an error instead of printing an empty box.
 - **Needs the Windows fonts** Nirmala UI, Times New Roman and Arial.
 - **Checked:** page is A4 (MediaBox), the bar renders at 50.0 mm at 300 dpi, and a 5 pt capital H is 1.17 mm tall (`tests/test_focus_card.py`, 4 tests). Not yet checked on a real printer.
+
+## 28. macOS (Apple Silicon) support — untested on a real Mac
+
+- **Install:** `requirements-macos.txt` is `requirements.txt` with `vosk==0.3.44`, the newest Vosk with a macOS wheel (universal2). Checked from Windows with `pip install --dry-run --platform macosx_14_0_arm64 --python-version 3.10`: every package resolves.
+  - `srt`, a Vosk dependency, is pure-Python source and builds during install.
+  - The highest minimum is macOS 13, from OpenCV 5 and onnxruntime.
+  - **Intel Macs are not supported:** MediaPipe 1.2.3 has no x86_64 macOS wheel; the newest Intel build is 0.10.21, whose API was not checked.
+- **Speech:** new `say` backend in `app/tts.py`, after Piper and Windows voices and before espeak-ng. The voice is picked by locale from the language file's `mac_locales` (en: en_IN, en_GB, en_US; hi: hi_IN), parsing `say -v ?`.
+- **Icons:** `app/icons.py` uses Apple Color Emoji on macOS (Noto Color Emoji on Linux). These are bitmap fonts that only load at fixed pixel sizes, so the emoji is drawn at a strike size (160/96/64, or 109 for Noto), cropped, scaled and centred.
+- **Fonts:** language files may set `font_macos` (hi: Kohinoor Devanagari, en: Helvetica Neue); the UI's other text uses Helvetica Neue on macOS.
+- **Keys:** Cmd+Q and Ctrl+Cmd+F on macOS.
+- **Tests:** the Mac code paths are unit-tested on Windows (say-listing parsing and voice choice, per-platform font, bitmap-strike emoji path).
+- **Not run on macOS:** AVFoundation camera access and resolution, camera/microphone permission prompts, Tk rendering of Devanagari with Kohinoor, Apple Color Emoji through Pillow, sounddevice playback.
+- **Focus card:** `tools/make_focus_card.py` still needs the Windows fonts; Mac users print the committed PDF.
