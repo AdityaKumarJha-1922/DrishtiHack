@@ -4,6 +4,8 @@
 
 Built for ZEISS BeyondCode'26, Theme 3: *No-Device Vision Intelligence*.
 
+**Demo Video:** [Watch the final submission demo](https://drive.google.com/file/d/1T-wgvBKCEK1naxjq33YBeOZIXX-mM3BB/view?usp=sharing)
+
 The patient props the camera at their real work spot (reading, sewing, a shop counter, a phone) and looks at a small dot beside the camera for 5 seconds. From the camera image Nayan Mitra measures:
 
 - **Working distance and focusing demand.** How far the work is held, in cm and dioptres.

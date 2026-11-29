@@ -2,6 +2,8 @@
 
 A 60-second script, a pre-demo checklist, and how to record a backup video.
 
+**Final Submission Demo Video:** [Watch on Google Drive](https://drive.google.com/file/d/1T-wgvBKCEK1naxjq33YBeOZIXX-mM3BB/view?usp=sharing)
+
 ## What we can honestly claim
 
 This is a **pilot**. Say so on stage.
