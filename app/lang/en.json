@@ -22,6 +22,13 @@
     "btn_ok": "OK",
     "btn_demo": "Run demo",
     "quit_confirm": "Close Nayan Mitra?",
+    "step_language": "Language",
+    "step_camera": "Camera",
+    "step_look": "Look",
+    "step_tasks": "Tasks",
+    "step_focus": "Focus",
+    "step_result": "Result",
+    "helper_band": "For the helper",
 
     "calib_title": "Camera setup (helper)",
     "calib_have": "This camera is already set up.",

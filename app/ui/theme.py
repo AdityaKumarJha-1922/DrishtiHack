@@ -17,6 +17,7 @@ YELLOW = "#FFD400"    # main action
 GREEN = "#00C853"     # ok / done / good position
 RED = "#FF3B30"       # stop / error / bad position
 BLUE = "#4FC3F7"      # reserved accent
+HELPER = "#1565C0"     # helper-only screens: bands, panels, buttons
 DARK = "#000000"      # text on light buttons
 SECONDARY = "#333333" # secondary button background
 
@@ -29,6 +30,7 @@ BUTTON_COLOURS = {
     "secondary": (SECONDARY, FG),
     "stop": (RED, FG),
     "ok": (GREEN, DARK),
+    "helper": (HELPER, FG),
 }
 
 

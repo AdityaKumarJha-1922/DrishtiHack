@@ -39,7 +39,7 @@ from core.camera import default_data_dir  # noqa: E402
 from core.capture import Session, TaskResult  # noqa: E402
 from core.focus_tests import CombinedStopSignal, KeyStopSignal, PointTrial, VoskStopSignal  # noqa: E402
 
-from app.config import DEMO_SESSION, STEPS  # noqa: E402,F401  (DEMO_SESSION re-exported for tools)
+from app.config import DEMO_SESSION  # noqa: E402,F401  (re-exported for tools)
 from app.i18n import REFERENCE_CODE, Language, Translator, available_languages  # noqa: E402
 from app.icons import ICON, emoji_image  # noqa: E402
 from app.screens import camera, focus, language, reference, result, tasks  # noqa: E402
@@ -47,8 +47,14 @@ from app.tts import SilentSpeaker, Speaker  # noqa: E402
 from app.ui.theme import (  # noqa: E402
     BG, BUTTON_COLOURS, DARK, FG, MUTED, RED, SECONDARY, UI_FONT, YELLOW, base_size,
 )
-from app.ui.widgets import LiveView  # noqa: E402
+from app.ui.widgets import HelperBand, InstructionBanner, LiveView, StepBar, Toast  # noqa: E402
 from app.worker import BaseWorker, DemoWorker, LiveFrame, LiveWorker  # noqa: E402
+
+#: The six flow steps of the top bar: icon and translation key each (docs/UI_PLAN.md "Components").
+STEP_ICONS = (
+    (ICON["language"], "step_language"), (ICON["camera"], "step_camera"), (ICON["eye"], "step_look"),
+    ("📖", "step_tasks"), (ICON["near"], "step_focus"), (ICON["copy"], "step_result"),
+)
 
 
 class NayanApp:
@@ -148,19 +154,27 @@ class NayanApp:
     def _build_chrome(self) -> None:
         self.top = tk.Frame(self.root, bg=BG)
         self.top.pack(side="top", fill="x", padx=int(self.base * 0.6), pady=(int(self.base * 0.4), 0))
-        self.title_lbl = tk.Label(self.top, bg=BG, fg=FG, anchor="w")
+        # Three groups: title+badge left, step bar in the middle (it sizes the bar), repeat+quit right.
+        self.left = tk.Frame(self.top, bg=BG)
+        self.left.pack(side="left")
+        self.title_lbl = tk.Label(self.left, bg=BG, fg=FG, anchor="w")
         self.title_lbl.pack(side="left")
-        self.badge_lbl = tk.Label(self.top, bg=YELLOW, fg=DARK)
-        self.steps_lbl = tk.Label(self.top, bg=BG, fg=MUTED)
-        self.steps_lbl.place(relx=0.5, rely=0.5, anchor="center")
-        self.quit_btn = tk.Button(self.top, text="✕", command=self.quit, bg=BG, fg=MUTED, relief="flat", bd=0,
+        self.badge_lbl = tk.Label(self.left, bg=YELLOW, fg=DARK)   # packed by _refresh_chrome in demo mode
+        self.right = tk.Frame(self.top, bg=BG)
+        self.right.pack(side="right")
+        self.quit_btn = tk.Button(self.right, text="✕", command=self.quit, bg=BG, fg=MUTED, relief="flat", bd=0,
                                   activebackground=RED, takefocus=0, font=(UI_FONT, -int(self.base * 0.9)))
         self.quit_btn.pack(side="right")
-        self._speaker_icon = ImageTk.PhotoImage(emoji_image(ICON["speaker"], int(self.base * 1.3)))
-        self.repeat_btn = tk.Button(self.top, command=self.repeat, bg=SECONDARY, fg=FG, relief="flat", bd=0,
+        self._speaker_icon = ImageTk.PhotoImage(emoji_image(ICON["speaker"], int(self.base * 2.0)))
+        self.repeat_btn = tk.Button(self.right, command=self.repeat, bg=SECONDARY, fg=FG, relief="flat", bd=0,
                                     activebackground=FG, takefocus=0, compound="left", cursor="hand2",
-                                    image=self._speaker_icon, padx=12, pady=4)
+                                    image=self._speaker_icon, padx=16, pady=int(self.base * 0.12))
         self.repeat_btn.pack(side="right", padx=int(self.base * 0.5))
+        self.mid = tk.Frame(self.top, bg=BG)
+        self.mid.pack(side="left", expand=True, fill="both")
+        self.stepbar = StepBar(self.mid, size=int(self.base * 1.6), font=self.font(0.8),
+                               font_current=self.font(0.8, True))
+        self.stepbar.pack(expand=True, anchor="center")
         self.status_lbl = tk.Label(self.root, bg=BG, fg=MUTED)
         self.status_lbl.pack(side="top", fill="x")
         self.bottom = tk.Frame(self.root, bg=BG)
@@ -174,9 +188,11 @@ class NayanApp:
         if self.worker.demo:
             self.badge_lbl.configure(text=f" {self.t('demo_badge')} ", font=self.font(0.8, True))
             self.badge_lbl.pack(side="left", padx=int(self.base * 0.6))
-        dots = "  ".join("●" if i < step else "○" for i in range(STEPS)) if step else ""
-        self.steps_lbl.configure(text=dots, font=(UI_FONT, -int(self.base * 0.9)))
-        self.repeat_btn.configure(text=" " + self.t("btn_repeat"), font=self.font(0.8, True))
+        if step:
+            self.stepbar.set_steps([(icon, self.t(key)) for icon, key in STEP_ICONS],
+                                   font=self.font(0.8), font_current=self.font(0.8, True))
+            self.stepbar.set_step(step - 1)
+        self.repeat_btn.configure(text=" " + self.t("btn_repeat"), font=self.font(1.0, True))
         self.status_lbl.configure(text=self.voice_status, font=self.font(0.6))
 
     def _bind_keys(self) -> None:
@@ -269,11 +285,24 @@ class NayanApp:
         token = self._screen
         self.root.after(ms, lambda: fn() if token == self._screen else None)
 
+    def toast(self, text: str, kind: str = "error", ms: int = 3000) -> None:
+        """Short message that slides in above the action bar for ``ms`` (green ok / red error, with icon)."""
+        Toast(self.content, text, kind, font=self.font(1.1, True), icon_size=int(self.base * 1.6),
+              wrap=int(self.W * 0.7), ms=ms)
+
     def body_flash(self, text: str) -> None:
-        """Show a red message under the content for 3 s."""
-        lbl = self.label(self.content, text, 1.1, True, fg=RED)
-        lbl.pack()
-        self.later(3000, lambda: lbl.winfo_exists() and lbl.destroy())
+        """Old name kept for the screens; now shows a Toast."""
+        self.toast(text)
+
+    def instruction(self, parent, text: str) -> InstructionBanner:
+        """The one instruction of a screen (Instruction size, wraps at 60 % of the width) with a 🔊 repeat button."""
+        return InstructionBanner(parent, text, font=self.font(1.2, True), wrap=int(self.W * 0.6),
+                                 icon_size=int(self.base * 1.9), on_speak=self.repeat)
+
+    def helper_band(self, parent, text: str = "", title: str = "") -> HelperBand:
+        """Blue band for helper-only screens: the band title, then the technical ``text``."""
+        return HelperBand(parent, title or self.t("helper_band"), text, font=self.font(0.8, True),
+                          icon_size=int(self.base * 1.3), font_detail=self.font(0.6), wrap=int(self.W * 0.85))
 
     def _poll(self) -> None:
         try:
