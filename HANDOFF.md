@@ -485,10 +485,14 @@ A 5 s capture or a focus trial must not be killed by a tap, so Streamlit's rerun
 language → camera setup (A4, helper) → zero reference → task loop → near test (3 trials) → far test (3 trials) → card.
 
 - Every step is a large button; **SPACE/ENTER** = main button (**STOP** during a focus trial), **ESC** = back, **R** = repeat the spoken prompt, **F11** full screen, **Ctrl+Q** quit (asks). No typing anywhere.
+- Top bar: title, **step bar** (G0, replaces the six dots — 🗣 📷 👁 📖 🔍 📋 with short names from the `step_language`…`step_result` keys; current step = yellow ring + bold label, earlier = ✅, later = dim), and an enlarged **Listen again** (🔊) that repeats the prompt. Errors/refusals (`tasks_need_one`, a failed trial retry) appear as a **toast** — icon + one line sliding in above the action bar for 3 s (`app.toast()`, replacing the old red flash label).
+- Shared UI components live in `app/ui/widgets.py` (`StepBar`, `InstructionBanner`, `Toast`, `HelperBand`, `IconTile`, `ProgressRing`, `Countdown`); screens use StepBar and Toast so far — the rest are built and unit-tested, waiting for G1–G6. Screenshots of all 24 screens per language/size: `tools/ui_snapshots.py` (list in README §4).
 - Language screen shows each language's name in its own script. Tasks are emoji pictures (📖 reading, 🪡 sewing, 📱 phone, 🏪 shop counter, 💻 computer, 🔪 cutting vegetables, ✍ writing); a captured task gets a ✅ badge and can be repeated (the new capture replaces the old). Task ids are stored in English in the session so reports and SMS stay English.
 - Camera setup: stored calibration for this camera + resolution is offered first. The A4 step asks the hold distance by buttons (30 / 40 / 50 cm) and accepts automatically when the detected sheet is steady for 20 frames (spread < 1.5 %); **Mark by hand** freezes the frame for two taps on the long edge.
 - Focus trials: STOP button, SPACE, or voice ("stop" / "ruko", if the vosk models are present; loaded in the background when the near test opens and closed at the card). "Never clear" / "Still clear" record a trial without an end point. Far trials refuse to start beyond 55 cm.
 - Card screen: lens map, the SMS line in large type, **Copy message** (Windows clipboard), **Full card** (scrollable), **Next person**. Saves `data/session_<ts>.json` (with `notes["app"] = {"language", "demo_replay_of"}`) and `data/reports/session_<ts>_{lens_map,strip,card}.png` + `_sms.txt`.
+
+> This section matches the state after **G0** on the `ui/F*` branches. The plan schedules F4 after the O4 review: G1–G6 (live-view coaching, task picker, focus tests, result tabs, helper panel) will change screens and controls — refresh this section and README §4 at O4.
 
 ## 20. Languages (one file each)
 

@@ -102,9 +102,11 @@ Useful options: `--windowed`, `--camera 1`, `--silent`, `--demo path\to\session.
 Flow: choose language (हिन्दी / English) → camera setup → look at the camera → pick daily tasks by picture → near and far focus tests → card with lens map and **Copy message** (SMS).
 
 - **No typing anywhere.**
+- **Where you are:** the top bar shows the six steps (🗣 language, 📷 camera, 👁 look, 📖 tasks, 🔍 focus, 📋 result) with short names — current step ringed in yellow, finished ones with a ✅. **Listen again** (🔊, top right) repeats the spoken prompt on every screen; a short error message slides in above the buttons and leaves after 3 s.
 - **Keys:** SPACE = main button (STOP during a focus test), ESC = back, R = repeat the spoken prompt, F11 = full screen, Ctrl+Q = quit.
 - **First run, once per camera and resolution:** the helper holds the A4 sheet flat at 30, 40 or 50 cm; the app detects it and saves `data/camera_calibration.json`.
 - **Focus tests:** print [`print/focus_card.pdf`](print/focus_card.pdf) at **100 % / Actual size**, check that its bar measures 50 mm, and cut out one card. Stick one of its "look-here" dots right beside the camera lens.
+- **Screenshot check:** `.venv\Scripts\python.exe tools\ui_snapshots.py` renders all 24 screens per language and size (हिन्दी/English × 1366×768 and 1920×1080) into `data\ui_snapshots\<lang>_<WxH>_<NN>_<screen>.png`: language, camera_demo, camera_error, camera_have, a4_distance, a4, zero, zero_running, zero_ok, tasks_empty, tasks_need_one, task_intro, capture, capture_ok, tasks_done, capture_fail, near_intro, near_trial, far_intro, far_trial, card_wait, card, full_card, card_error. Use `--langs hi --sizes 1366x768 --only language,card` to limit the run (the window covers the screen while it runs).
 
 Results go to `data/session_<time>.json` and `data/reports/` (lens map, card and SMS). `data/` is gitignored, so measurements of people never end up in git.
 
