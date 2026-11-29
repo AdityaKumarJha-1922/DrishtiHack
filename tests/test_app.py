@@ -346,6 +346,11 @@ def test_demo_flow_end_to_end(tk_root, tmp_path, lang_code):
         assert d["near"] == {"status": "measured", "cm": 48} and d["far"]["status"] == "clear"
         for key in ("lens_map", "card", "strip", "session"):
             assert Path(app.result[key]).is_file()
+        statuses = dict(app.result["statuses"])            # G4: patient tab, from the gap fields only
+        assert statuses["reading"] == "near_gap" and statuses["shop"] == "clear"
+        assert app.result_tab == "you"
+        app.show_result_tab("doctor")
+        assert app.result_tab == "doctor" and app.screen_name == "card"
         saved = json.loads(Path(app.result["session"]).read_text(encoding="utf-8"))
         assert saved["notes"]["app"]["language"] == lang_code and "focus_tests" in saved["notes"]
 

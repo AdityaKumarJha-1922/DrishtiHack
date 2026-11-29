@@ -119,6 +119,13 @@
     "tasks_done_count": "{n} done",
     "strip_card": "Card next to the camera",
     "strip_stop": "Blurred? Say “stop”",
+    "tab_you": "For you",
+    "tab_doctor": "For the eye doctor",
+    "result_clear": "{task}: you can focus at this distance.",
+    "result_near_gap": "{task}: this is closer than your eyes can focus. Glasses may help; the eye doctor will check.",
+    "result_far_gap": "{task}: this is farther than you see clearly. Glasses may help; the eye doctor will check.",
+    "result_unknown": "{task}: the focus test was not done.",
+    "qr_scan": "Scan with a phone",
     "distance_cm": "{cm} cm"
   }
 }

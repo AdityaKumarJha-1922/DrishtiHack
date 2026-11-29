@@ -415,6 +415,7 @@ class NayanApp:
     def show_card(self) -> None: result.show_card(self)
     def build_outputs(self) -> Dict[str, str]: return result.build_outputs(self)
     def display_card(self, box: dict) -> None: result.display_card(self, box)
+    def show_result_tab(self, name: str) -> None: result.show_result_tab(self, name)
     def full_card(self, path: str) -> None: result.full_card(self, path)
     def next_person(self) -> None: result.next_person(self)
 

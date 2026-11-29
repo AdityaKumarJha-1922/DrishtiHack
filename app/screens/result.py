@@ -1,20 +1,51 @@
-"""Step 6: save the session, render the report, show the card and the SMS."""
+"""Step 6: save the session, render the report, show the result in two tabs.
+
+"For you" (the patient, default): one plain sentence per task.
+"For the eye doctor": lens map, SMS, QR code of the SMS, copy and full card.
+The disclaimer is visible on both tabs.
+"""
 from __future__ import annotations
 
+import math
 import os
 import threading
 import tkinter as tk
 from pathlib import Path
-from typing import Dict
+from typing import Dict, List, Tuple
 
 from PIL import Image, ImageTk
 
-from app.icons import ICON
-from app.ui.theme import BG, FG, GREEN, MONO_FONT, MUTED, PANEL, YELLOW
+from app.icons import ICON, task_emoji
+from app.ui.theme import BG, DARK, FG, GREEN, MONO_FONT, MUTED, PANEL, SECONDARY, YELLOW
 from app.worker import DemoWorker
 from core.capture import Session
 from core.focus_tests import VoskStopSignal, build_focus_profile, write_to_session
-from core.report import write_report
+from core.report import build_report_data, write_report
+
+#: Patient sentence per task status (keys result_<status>) and the icon shown with it.
+STATUS_ICON = {"clear": ICON["ok"], "near_gap": ICON["glasses"], "far_gap": ICON["glasses"], "unknown": "❔"}
+
+
+def task_statuses(data) -> List[Tuple[str, str]]:
+    """(task id, status) per task from the report data, using only the existing gap fields:
+
+    near_gap  the task is closer than the measured near point (its demand is above the clear range)
+    far_gap   the task is farther than the measured far point (below the clear range)
+    clear     inside the clear range
+    unknown   focus tests missing or inconsistent, so there is no clear range
+    """
+    near, far = data.near_D, data.far_D
+    known = math.isfinite(near) and math.isfinite(far) and near > far
+    out = []
+    for r in data.rows:
+        if not known or not math.isfinite(r.demand_D):
+            status = "unknown"
+        elif r.gap_span is not None:
+            status = "near_gap" if r.demand_D > near else "far_gap"
+        else:
+            status = "clear"
+        out.append((r.name, status))
+    return out
 
 
 def show_card(app) -> None:
@@ -45,7 +76,7 @@ def show_card(app) -> None:
     wait()
 
 
-def build_outputs(app) -> Dict[str, str]:
+def build_outputs(app) -> Dict:
     """Save the session (with focus results) and render the report. Runs off the UI thread."""
     session = app.session or Session(camera=app.worker.cam, person=app.worker.person)
     session.tasks = list(app.tasks.values())
@@ -58,6 +89,7 @@ def build_outputs(app) -> Dict[str, str]:
     paths["session"] = path
     with open(paths["sms"], encoding="utf-8") as fh:
         paths["sms_text"] = fh.read().strip()
+    paths["statuses"] = task_statuses(build_report_data(session))
     app.result = paths
     return paths
 
@@ -65,33 +97,81 @@ def build_outputs(app) -> Dict[str, str]:
 def display_card(app, box: dict) -> None:
     if "error" in box:
         f = app.new_screen("card_error", 6, app.t("reason_other"))
-        app.label(f, box["error"], 0.6, fg=MUTED).pack()
+        app.helper_band(f, box["error"]).pack(fill="x", padx=app.base)
         app.actions((app.t("btn_retry"), app.show_card, "primary", ICON["card"]), back=app.show_tasks)
         return
-    paths = box["paths"]
     f = app.new_screen("card", 6, app.t("card_title"), say=app.t("card_say"))
-    body = tk.Frame(f, bg=BG)
-    body.pack(fill="both", expand=True, padx=app.base)
-    left = tk.Frame(body, bg=BG)
+    tabs = tk.Frame(f, bg=BG)
+    tabs.pack(pady=(0, int(app.base * 0.4)))
+    app.result_tabs = {}
+    for name, key in (("you", "tab_you"), ("doctor", "tab_doctor")):
+        b = tk.Button(tabs, text=app.t(key), command=lambda n=name: app.show_result_tab(n),
+                      font=app.font(1.2, True), relief="flat", bd=0, takefocus=0, cursor="hand2",
+                      padx=int(app.base * 1.2), pady=int(app.base * 0.35))
+        b.pack(side="left", padx=int(app.base * 0.3))
+        app.result_tabs[name] = b
+    app.label(f, app.t("disclaimer"), 0.95, True, fg=YELLOW).pack(side="bottom", pady=(0, int(app.base * 0.3)))
+    app.result_body = tk.Frame(f, bg=BG)
+    app.result_body.pack(fill="both", expand=True, padx=app.base)
+    app.actions((app.t("btn_new"), app.next_person, "primary", ICON["new"]))
+    app.show_result_tab("you")
+
+
+def show_result_tab(app, name: str) -> None:
+    """Switch between the patient tab ("you") and the eye-doctor tab ("doctor")."""
+    app.result_tab = name
+    for tab, button in app.result_tabs.items():
+        active = tab == name
+        button.configure(bg=YELLOW if active else SECONDARY, fg=DARK if active else FG,
+                         activebackground=YELLOW if active else FG)
+    for w in app.result_body.winfo_children():
+        w.destroy()
+    (_patient_tab if name == "you" else _doctor_tab)(app, app.result_body)
+
+
+def _patient_tab(app, parent) -> None:
+    rows = tk.Frame(parent, bg=BG)
+    rows.pack(expand=True)
+    icon = int(app.base * 2.6)
+    for task_id, status in app.result.get("statuses", []):
+        row = tk.Frame(rows, bg=PANEL, padx=app.base, pady=int(app.base * 0.3))
+        row.pack(fill="x", pady=int(app.base * 0.2))
+        tk.Label(row, image=app.photo(task_emoji(task_id), icon), bg=PANEL).pack(side="left")
+        tk.Label(row, image=app.photo(STATUS_ICON[status], int(icon * 0.7)), bg=PANEL).pack(
+            side="left", padx=(int(app.base * 0.3), int(app.base * 0.6)))
+        tk.Label(row, text=app.t(f"result_{status}", task=app.task_label(task_id)), font=app.font(1.15, True),
+                 fg=FG, bg=PANEL, wraplength=int(app.W * 0.6), justify="left", anchor="w").pack(
+            side="left", fill="x", expand=True)
+
+
+def _doctor_tab(app, parent) -> None:
+    paths = app.result
+    left = tk.Frame(parent, bg=BG)
     left.pack(side="left", fill="both", expand=True)
-    right = tk.Frame(body, bg=BG)
+    right = tk.Frame(parent, bg=BG)
     right.pack(side="left", fill="y", padx=(app.base, 0))
 
     img = Image.open(paths["lens_map"]).convert("RGB")
-    max_w, max_h = app.W * 0.56, app.H * 0.52
-    scale = min(max_w / img.width, max_h / img.height)
+    scale = min(app.W * 0.52 / img.width, app.H * 0.46 / img.height)
     img = img.resize((int(img.width * scale), int(img.height * scale)), Image.LANCZOS)
-    ph = ImageTk.PhotoImage(img)
-    app.keep_image(ph)
+    ph = app.keep_image(ImageTk.PhotoImage(img))
     tk.Label(left, image=ph, bg=BG).pack()
-    app.label(left, app.t("disclaimer"), 0.9, True, fg=YELLOW).pack(pady=(int(app.base * 0.4), 0))
+    app.helper_band(left, app.t("saved_to", path=Path(paths["session"]).name)).pack(fill="x", pady=int(app.base * 0.4))
 
     app.label(right, app.t("card_sms_label"), 1.0, True, wrap=int(app.W * 0.36)).pack(anchor="w")
-    sms = tk.Text(right, height=5, width=26, wrap="char", font=(MONO_FONT, -int(app.base * 0.95), "bold"),
-                  bg=PANEL, fg=FG, relief="flat", padx=12, pady=10, insertbackground=FG)
+    top = tk.Frame(right, bg=BG)
+    top.pack(anchor="w", pady=int(app.base * 0.3))
+    sms = tk.Text(top, height=5, width=22, wrap="char", font=(MONO_FONT, -int(app.base * 0.85), "bold"),
+                  bg=PANEL, fg=FG, relief="flat", padx=10, pady=8, insertbackground=FG)
     sms.insert("1.0", paths["sms_text"])
     sms.configure(state="disabled")
-    sms.pack(anchor="w", pady=int(app.base * 0.4))
+    sms.pack(side="left", anchor="n")
+    qr = _qr_photo(app, paths["sms_text"], int(app.H * 0.2))
+    if qr is not None:
+        qr_box = tk.Frame(top, bg=BG)
+        qr_box.pack(side="left", padx=(int(app.base * 0.5), 0))
+        tk.Label(qr_box, image=qr, bg=BG).pack()
+        app.label(qr_box, app.t("qr_scan"), 0.75, fg=MUTED, wrap=int(app.H * 0.22)).pack()
     copied = app.label(right, "", 0.9, True, fg=GREEN)
 
     def copy():
@@ -104,9 +184,17 @@ def display_card(app, box: dict) -> None:
     copied.pack(anchor="w", pady=int(app.base * 0.2))
     app.button(right, " " + app.t("btn_full_card"), lambda: app.full_card(paths["card"]), "secondary",
                ICON["card"]).pack(anchor="w", fill="x")
-    app.label(right, app.t("saved_to", path=Path(paths["session"]).name), 0.55, fg=MUTED,
-              wrap=int(app.W * 0.36)).pack(anchor="w", pady=int(app.base * 0.4))
-    app.actions((app.t("btn_new"), app.next_person, "primary", ICON["new"]))
+
+
+def _qr_photo(app, text: str, px: int):
+    """QR code of ``text`` as a Tk image (white quiet zone), or None if qrcode is not installed."""
+    try:
+        import qrcode
+    except ImportError:
+        return None
+    img = qrcode.make(text, border=2).convert("RGB")
+    img = img.resize((px, px), Image.NEAREST)
+    return app.keep_image(ImageTk.PhotoImage(img))
 
 
 def full_card(app, path: str) -> None:
