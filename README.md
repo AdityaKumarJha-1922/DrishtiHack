@@ -4,7 +4,8 @@
 
 Built for ZEISS BeyondCode'26, Theme 3: *No-Device Vision Intelligence*.
 
-**Demo Video:** [Watch the final submission demo](https://drive.google.com/file/d/1T-wgvBKCEK1naxjq33YBeOZIXX-mM3BB/view?usp=sharing)
+> [!IMPORTANT]
+> **Final Submission Demo Video:** [Watch the Demo on Google Drive](https://drive.google.com/file/d/1T-wgvBKCEK1naxjq33YBeOZIXX-mM3BB/view?usp=sharing)
 
 The patient props the camera at their real work spot (reading, sewing, a shop counter, a phone) and looks at a small dot beside the camera for 5 seconds. From the camera image Nayan Mitra measures:
 
@@ -214,7 +215,7 @@ The camera calibration is per camera and resolution, so do the A4 step once on t
 | `python tools\make_focus_card.py` | Regenerates `print/focus_card.pdf` |
 | `python tools\make_demo_session.py` | Regenerates the synthetic demo session `app/demo/demo_session.json` |
 
-Run them from the repo folder with `.venv\Scripts\python.exe` on Windows, or `.venv/bin/python` (and `/` instead of `\` in paths) on a Mac. [DEMO.md](DEMO.md) has a 60-second demo script, a pre-demo checklist, and how to record a backup video.
+Run them from the repo folder with `.venv\Scripts\python.exe` on Windows, or `.venv/bin/python` (and `/` instead of `\` in paths) on a Mac.
 
 ### SMS format (for a remote optometrist)
 
@@ -245,7 +246,6 @@ print/     printable focus card
 data/      your sessions, calibration and reports (gitignored)
 HANDOFF.md design document: coordinate conventions, constants and their sources,
            JSON schemas, APIs, known failure modes, test accuracy
-DEMO.md    live demo script and checklist
 ```
 
 Read [HANDOFF.md](HANDOFF.md) before changing anything in `core/`. It defines the one coordinate convention every function uses.
