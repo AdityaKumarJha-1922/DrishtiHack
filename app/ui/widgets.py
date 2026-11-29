@@ -309,7 +309,7 @@ class HelperBand(tk.Frame):
     """
 
     def __init__(self, parent, title: str, detail: str = "", *, font, icon_size: int, font_detail=None,
-                 wrap: int = 0, icon: str = "🔧", bg: str = HELPER, fg: str = FG, **kw) -> None:
+                 wrap: int = 0, icon: str = ICON["helper"], bg: str = HELPER, fg: str = FG, **kw) -> None:
         kw.setdefault("bg", bg)
         super().__init__(parent, **kw)
         padx = int(icon_size * 0.5)

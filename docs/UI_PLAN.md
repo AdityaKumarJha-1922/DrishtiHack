@@ -314,6 +314,20 @@ Status: **O1, O2 and O3 are done** (branch `ui/foundation`). The spec sections a
 - **Fix** cross-screen inconsistencies.
 - **Finally,** one live-camera run-through on the laptop.
 
+**Round 1 (G0 + F1–F4): ✅ merged into `main`.**
+- **Review:** each commit touched only its card's files. The widgets are solid: Tk images are kept alive, timers are cleaned up, and `Countdown` stops itself when its canvas goes.
+- **Fixed in review:**
+  - G0 had loosened `test_all_languages_complete` to ignore missing keys; it's strict again (see the note on F1).
+  - `app.toast()` now replaces a toast still on screen instead of stacking (with a test).
+  - G0's code uses F2's `ICON["tasks"]` / `ICON["helper"]` instead of literal emoji.
+- **Checked:**
+  - 174 tests pass;
+  - all 96 snapshots (step bar, toast, bigger 🔊);
+  - live camera at 1366×768 in Hindi: step bar and toast over the real camera, 15.5 fps, same as before G0.
+- **Still open, belonging to G5/G6:** the "no voice on this computer" line and the "Camera setup (helper)" screens are still shown to the patient.
+
+**Rule for the next rounds:** never loosen a test to make a task pass. If a G task adds English keys, its branch may fail `test_all_languages_complete` until F1 adds the Hindi; run F1 on the same branch before asking for review.
+
 ---
 
 ## Paste-in prompts for Zcode

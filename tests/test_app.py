@@ -24,10 +24,9 @@ def test_all_languages_complete():
     assert {"en", "hi"} <= set(codes)
     ref = next(l for l in langs if l.code == "en")
     for lang in langs:
-        # Missing keys fall back to English (see app/i18n.py); task F1 fills them.
-        # Placeholder mismatches and unknown keys must still be reported.
-        problems = [p for p in i18n.check_language(lang, ref) if "missing" not in p]
-        assert problems == [], lang.code
+        # Strict on purpose: a missing key would show English on a Hindi screen. A task that adds
+        # English keys may leave this failing on its own branch until F1 adds the translations.
+        assert i18n.check_language(lang, ref) == [], lang.code
         assert lang.font and lang.name and lang.tts.get("windows_languages")
 
 
@@ -275,6 +274,7 @@ def test_demo_flow_end_to_end(tk_root, tmp_path, lang_code):
         assert app.screen_name == "tasks"
         assert app.stepbar._step == 3                       # G0: Tasks
         app.finish_tasks()                                  # no task yet: must refuse
+        app.finish_tasks()                                  # a second tap replaces the toast (O4)
         assert app.screen_name == "tasks"
         toasts = [w for w in app.content.winfo_children() if isinstance(w, Toast)]   # G0: refusal is a Toast
         assert len(toasts) == 1 and toasts[0].winfo_exists()

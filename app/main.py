@@ -53,7 +53,7 @@ from app.worker import BaseWorker, DemoWorker, LiveFrame, LiveWorker  # noqa: E4
 #: The six flow steps of the top bar: icon and translation key each (docs/UI_PLAN.md "Components").
 STEP_ICONS = (
     (ICON["language"], "step_language"), (ICON["camera"], "step_camera"), (ICON["eye"], "step_look"),
-    ("📖", "step_tasks"), (ICON["near"], "step_focus"), (ICON["copy"], "step_result"),
+    (ICON["tasks"], "step_tasks"), (ICON["near"], "step_focus"), (ICON["copy"], "step_result"),
 )
 
 
@@ -286,7 +286,12 @@ class NayanApp:
         self.root.after(ms, lambda: fn() if token == self._screen else None)
 
     def toast(self, text: str, kind: str = "error", ms: int = 3000) -> None:
-        """Short message that slides in above the action bar for ``ms`` (green ok / red error, with icon)."""
+        """Short message that slides in above the action bar for ``ms`` (green ok / red error, with icon).
+
+        A new toast replaces one still on screen, so repeated taps don't stack them."""
+        for w in self.content.winfo_children():
+            if isinstance(w, Toast):
+                w.close()
         Toast(self.content, text, kind, font=self.font(1.1, True), icon_size=int(self.base * 1.6),
               wrap=int(self.W * 0.7), ms=ms)
 
