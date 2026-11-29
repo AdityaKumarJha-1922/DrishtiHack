@@ -29,15 +29,17 @@ ICON = {
     "language": "🗣️",
     "speaker": "🔊",
     "camera": "📷",
-    "sheet": "📄",
+    "sheet": "📃",   # the A4 sheet (card below is the patient's card: one emoji per meaning)
     "eye": "👁️",
     "glasses": "👓",
     "ok": "✅",
     "fail": "❌",
     "stop": "🛑",
-    "done": "✅",
+    "done": "✅",    # same meaning as ok (success), so the same emoji
     "card": "📄",
-    "copy": "📋",
+    "copy": "📋",    # also the Result step icon (docs/UI_PLAN.md StepBar: 🗣 📷 👁 📖 🔍 📋)
+    "tasks": "📖",   # Tasks step icon
+    "helper": "🔧",  # HelperBand
     "new": "🔄",
     "back": "⬅️",
     "next": "➡️",
