@@ -22,6 +22,13 @@
     "btn_ok": "ठीक है",
     "btn_demo": "डेमो चलाएँ",
     "quit_confirm": "नयन मित्र बंद करें?",
+    "step_language": "भाषा",
+    "step_camera": "कैमरा",
+    "step_look": "देखें",
+    "step_tasks": "काम",
+    "step_focus": "जाँच",
+    "step_result": "जानकारी",
+    "helper_band": "सहायक के लिए",
 
     "calib_title": "कैमरा सेटअप (सहायक के लिए)",
     "calib_have": "यह कैमरा पहले से सेट है।",
