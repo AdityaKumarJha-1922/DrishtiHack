@@ -252,14 +252,14 @@ Read [HANDOFF.md](HANDOFF.md) before changing anything in `core/`. It defines th
 
 ### Workflow
 
-1. Update first: `git checkout master` then `git pull`.
-2. Work on a branch, never directly on `master`: `git checkout -b feature/short-name` (or `fix/…`, `docs/…`).
+1. Update first: `git checkout main` then `git pull`.
+2. Work on a branch, never directly on `main`: `git checkout -b feature/short-name` (or `fix/…`, `docs/…`).
 3. Make the change, **with tests**. Every test must run without a camera:
    - geometry: use the synthetic head in `tests/synthetic.py`;
    - capture logic: use fake sources and trackers as in `tests/test_capture_session.py`;
    - the app: use demo mode as in `tests/test_app.py`.
 4. Run the suite: `.venv\Scripts\python.exe -m pytest -q`. All tests must pass.
-5. Push your branch and open a pull request against `master`. Say what changed, how you tested it, and what you could not test (for example, on a real camera).
+5. Push your branch and open a pull request against `main`. Say what changed, how you tested it, and what you could not test (for example, on a real camera).
 6. Another team member reviews and merges.
 
 ### Ground rules

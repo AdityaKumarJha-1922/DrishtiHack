@@ -308,8 +308,8 @@ Status: **O1, O2 and O3 are done** (branch `ui/foundation`). The spec sections a
 ## Phase 2 — Opus
 
 ### O4 · Review and integrate
-- **Merge in this order:** `ui/G*` branches into `master` one at a time, running tests after each.
-- **Review** each diff (`git diff master...ui/G3`), not whole files.
+- **Merge in this order:** `ui/G*` branches into `main` one at a time, running tests after each.
+- **Review** each diff (`git diff main...ui/G3`), not whole files.
 - **Run** `tools/ui_snapshots.py` and inspect the PNGs: overflow, clipped icons, Hindi rendering, contrast.
 - **Fix** cross-screen inconsistencies.
 - **Finally,** one live-camera run-through on the laptop.
