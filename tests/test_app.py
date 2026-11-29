@@ -295,7 +295,7 @@ def test_demo_flow_end_to_end(tk_root, tmp_path, lang_code):
     worker = DemoWorker(Session.load(str(DEMO)), speed=25).start()
     speaker = SilentSpeaker()
     app = NayanApp(tk_root, worker, speaker, out_dir=str(tmp_path), size=(1280, 800), fullscreen=False,
-                   demo_source=str(DEMO))
+                   demo_source=str(DEMO), countdown_ms=10)
     try:
         assert app.screen_name == "language"
         assert app.stepbar._step == 0                       # G0: step bar marks Language as current
@@ -325,6 +325,10 @@ def test_demo_flow_end_to_end(tk_root, tmp_path, lang_code):
             assert app.screen_name == "capture_ok", task_id
             app.primary_cmd()                               # Next
         assert list(app.tasks) == ["reading", "sewing", "shop", "phone"]
+        assert app.screen_name == "tasks"                   # G2: done tiles show ✅ and the distance
+        reading = app.tiles["reading"]
+        assert reading.state == "done" and reading.itemcget(reading.sub_item, "text").strip()
+        assert app.tiles["__done__"].state == "focused"
 
         app.primary_cmd()                                   # Done -> near test
         for kind in ("near", "far"):

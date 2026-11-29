@@ -115,6 +115,8 @@
     "count_3": "तीन",
     "count_2": "दो",
     "count_1": "एक",
+    "task_other": "कोई और काम",
+    "tasks_done_count": "{n} हो गए",
     "distance_cm": "{cm} सेमी"
   }
 }

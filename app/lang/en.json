@@ -115,6 +115,8 @@
     "count_3": "Three",
     "count_2": "Two",
     "count_1": "One",
+    "task_other": "Other work",
+    "tasks_done_count": "{n} done",
     "distance_cm": "{cm} cm"
   }
 }

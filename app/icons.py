@@ -21,6 +21,7 @@ TASKS: Tuple[Tuple[str, str], ...] = (
     ("computer", "💻"),
     ("cooking", "🔪"),
     ("writing", "✍️"),
+    ("other", "🔷"),       # "Other work": anything not listed (G2)
 )
 TASK_EMOJI: Dict[str, str] = dict(TASKS)
 GENERIC_TASK = "🔷"
